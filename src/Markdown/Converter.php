@@ -12,7 +12,8 @@
  *   '#text' tokens, so they are never seen as text.
  * - get_attribute() returns decoded values, true for an attribute without a value, null if absent.
  *
- * Lists, quotes, code and tables are not handled here (#43): they fall under "any other tag".
+ * Lists, quotes, code and tables (second half) keep a stack of frames: each container starts a fresh
+ * set of blocks and, when it closes, hands its finished text to the frame around it.
  *
  * @package Performant\LlmsTxt
  */
@@ -72,6 +73,48 @@ final class Converter {
 	private int $skip = 0;
 
 	/**
+	 * Kind of each finished block: 'text' for inline text, 'block' for lists, quotes, code and tables.
+	 *
+	 * @var string[]
+	 */
+	private array $kinds = array();
+
+	/**
+	 * What the current frame is: root, list, li, quote, table or cell.
+	 *
+	 * @var string
+	 */
+	private string $type = 'root';
+
+	/**
+	 * Extra state of the current frame (a list's items, a table's rows).
+	 *
+	 * @var array<string,mixed>
+	 */
+	private array $data = array();
+
+	/**
+	 * The frames around the current one.
+	 *
+	 * @var array<int,array{0:string,1:string[],2:string[],3:array<int,array{key:string,pos:int,href:?string}>,4:int,5:array<string,mixed>}>
+	 */
+	private array $stack = array();
+
+	/**
+	 * Text of the pre or code being read, null outside one; tags inside are ignored.
+	 *
+	 * @var string|null
+	 */
+	private ?string $raw = null;
+
+	/**
+	 * 'pre' or 'code' while $raw is set.
+	 *
+	 * @var string
+	 */
+	private string $raw_kind = '';
+
+	/**
 	 * The permalink that relative addresses are made absolute against.
 	 *
 	 * @var string
@@ -120,7 +163,9 @@ final class Converter {
 		while ( $p->next_token() ) {
 			$type = $p->get_token_type();
 			if ( '#text' === $type ) {
-				if ( 0 === $this->skip ) {
+				if ( 0 === $this->skip && null !== $this->raw ) {
+					$this->raw .= (string) $p->get_modifiable_text();
+				} elseif ( 0 === $this->skip ) {
 					$this->add_text( (string) $p->get_modifiable_text() );
 				}
 			} elseif ( '#tag' === $type ) {
@@ -135,7 +180,11 @@ final class Converter {
 				}
 			}
 		}
+		$this->finish_raw();
 		$this->flush();
+		while ( $this->stack ) {
+			$this->pop_frame();
+		}
 	}
 
 	/**
@@ -164,6 +213,12 @@ final class Converter {
 	 * @param string                $name Lower-case tag name.
 	 */
 	private function open( WP_HTML_Tag_Processor $p, string $name ): void {
+		if ( null !== $this->raw ) {
+			return;
+		}
+		if ( $this->open_container( $name ) ) {
+			return;
+		}
 		if ( 1 === preg_match( '/^h([1-6])$/', $name, $m ) ) {
 			$this->flush();
 			$this->heading = (int) $m[1];
@@ -173,7 +228,7 @@ final class Converter {
 			$this->add_break();
 		} elseif ( 'hr' === $name ) {
 			$this->flush();
-			$this->blocks[] = '---';
+			$this->add_block( '---', 'block' );
 		} elseif ( 'a' === $name ) {
 			$this->marks[] = array(
 				'key'  => 'a',
@@ -197,6 +252,15 @@ final class Converter {
 	 * @param string $name Lower-case tag name.
 	 */
 	private function close( string $name ): void {
+		if ( null !== $this->raw ) {
+			if ( $name === $this->raw_kind ) {
+				$this->finish_raw();
+			}
+			return;
+		}
+		if ( $this->close_container( $name ) ) {
+			return;
+		}
 		if ( 1 === preg_match( '/^h[1-6]$/', $name ) ) {
 			$this->flush();
 		} elseif ( in_array( $name, self::BLOCKS, true ) ) {
@@ -338,10 +402,281 @@ final class Converter {
 			$this->heading = 0;
 			$text          = trim( str_replace( "  \n", ' ', $text ) );
 			if ( '' !== $text ) {
-				$this->blocks[] = str_repeat( '#', $level ) . ' ' . $text;
+				$this->add_block( str_repeat( '#', $level ) . ' ' . $text, 'text' );
 			}
 		} elseif ( '' !== $text ) {
-			$this->blocks[] = $text;
+			$this->add_block( $text, 'text' );
+		}
+	}
+
+	/**
+	 * Add a finished block; in a list item or a cell, text after text joins it with a space.
+	 *
+	 * @param string $text Finished Markdown.
+	 * @param string $kind 'text' or 'block'.
+	 */
+	private function add_block( string $text, string $kind ): void {
+		$last = count( $this->blocks ) - 1;
+		if ( 'text' === $kind && $last >= 0 && 'text' === $this->kinds[ $last ] && in_array( $this->type, array( 'li', 'cell' ), true ) ) {
+			$this->blocks[ $last ] .= ' ' . $text;
+			return;
+		}
+		$this->blocks[] = $text;
+		$this->kinds[]  = $kind;
+	}
+
+	/**
+	 * Whether a table cell is open: blocks inside it are only text.
+	 *
+	 * @return bool
+	 */
+	private function in_cell(): bool {
+		if ( 'cell' === $this->type ) {
+			return true;
+		}
+		foreach ( $this->stack as $frame ) {
+			if ( 'cell' === $frame[0] ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Opening tags that start a list, quote, code block or table; true when handled.
+	 *
+	 * @param string $name Lower-case tag name.
+	 * @return bool
+	 */
+	private function open_container( string $name ): bool {
+		if ( 'code' === $name ) {
+			$this->raw      = '';
+			$this->raw_kind = 'code';
+			return true;
+		}
+		if ( 'tr' === $name || 'td' === $name || 'th' === $name ) {
+			if ( 'cell' === $this->type ) {
+				$this->pop_frame();
+			}
+			if ( 'table' !== $this->type ) {
+				$this->flush();
+			} elseif ( 'tr' === $name ) {
+				$this->new_row();
+			} else {
+				$this->push_frame( 'cell' );
+			}
+			return true;
+		}
+		if ( ! in_array( $name, array( 'ul', 'ol', 'li', 'blockquote', 'pre', 'table', 'caption' ), true ) ) {
+			return false;
+		}
+		if ( 'li' === $name && 'li' === $this->type ) {
+			$this->pop_frame();
+		}
+		$this->flush();
+		if ( 'caption' === $name && 'table' === $this->type ) {
+			$this->push_frame( 'cell', array( 'caption' => true ) );
+		} elseif ( 'li' === $name && 'list' === $this->type ) {
+			$this->push_frame( 'li' );
+		} elseif ( ! $this->in_cell() ) {
+			$this->open_block( $name );
+		}
+		return true;
+	}
+
+	/**
+	 * Start a list, quote, pre or table outside any cell.
+	 *
+	 * @param string $name ul, ol, blockquote, pre or table.
+	 */
+	private function open_block( string $name ): void {
+		if ( 'pre' === $name ) {
+			$this->raw      = '';
+			$this->raw_kind = 'pre';
+		} elseif ( 'blockquote' === $name ) {
+			$this->push_frame( 'quote' );
+		} elseif ( 'table' === $name ) {
+			$this->push_frame(
+				'table',
+				array(
+					'rows'    => array(),
+					'row'     => array(),
+					'caption' => '',
+				)
+			);
+		} elseif ( 'ul' === $name || 'ol' === $name ) {
+			$this->push_frame(
+				'list',
+				array(
+					'items'   => array(),
+					'ordered' => 'ol' === $name,
+				)
+			);
+		}
+	}
+
+	/**
+	 * Closing tags of the same elements; true when handled.
+	 *
+	 * @param string $name Lower-case tag name.
+	 * @return bool
+	 */
+	private function close_container( string $name ): bool {
+		$targets = array(
+			'ul'         => array( 'list', '' ),
+			'ol'         => array( 'list', '' ),
+			'li'         => array( 'li', 'list' ),
+			'blockquote' => array( 'quote', '' ),
+			'table'      => array( 'table', '' ),
+			'tr'         => array( 'cell', 'table' ),
+			'td'         => array( 'cell', 'table' ),
+			'th'         => array( 'cell', 'table' ),
+			'caption'    => array( 'cell', 'table' ),
+		);
+		if ( ! isset( $targets[ $name ] ) ) {
+			if ( 'pre' === $name ) {
+				$this->flush();
+			}
+			return 'pre' === $name || 'code' === $name;
+		}
+		$in_cell = $this->in_cell();
+		if ( ! $in_cell || in_array( $name, array( 'tr', 'td', 'th', 'caption' ), true ) ) {
+			$this->close_to( $targets[ $name ][0], $targets[ $name ][1] );
+		}
+		if ( 'tr' === $name && 'table' === $this->type ) {
+			$this->new_row();
+		}
+		$this->flush();
+		return true;
+	}
+
+	/**
+	 * Close frames up to and including the nearest one of this type; nothing if a boundary comes first.
+	 *
+	 * @param string $target   Frame type to close.
+	 * @param string $boundary Frame type the search must not cross, or ''.
+	 */
+	private function close_to( string $target, string $boundary ): void {
+		$types = array( $this->type );
+		foreach ( array_reverse( $this->stack ) as $frame ) {
+			$types[] = $frame[0];
+		}
+		foreach ( $types as $depth => $type ) {
+			if ( $type === $target ) {
+				for ( $i = 0; $i <= $depth; $i++ ) {
+					$this->pop_frame();
+				}
+				return;
+			}
+			if ( '' !== $boundary && $type === $boundary ) {
+				return;
+			}
+		}
+	}
+
+	/**
+	 * Start a new frame with no blocks.
+	 *
+	 * @param string              $type Frame type.
+	 * @param array<string,mixed> $data Its extra state.
+	 */
+	private function push_frame( string $type, array $data = array() ): void {
+		$this->stack[] = array( $this->type, $this->blocks, $this->kinds, $this->marks, $this->heading, $this->data );
+		$this->type    = $type;
+		$this->data    = $data;
+		$this->blocks  = array();
+		$this->kinds   = array();
+		$this->marks   = array();
+		$this->heading = 0;
+	}
+
+	/**
+	 * End the current frame and hand its text to the frame around it.
+	 */
+	private function pop_frame(): void {
+		$this->flush();
+		$done = array( $this->type, $this->blocks, $this->data );
+		$prev = array_pop( $this->stack );
+		if ( null === $prev ) {
+			return;
+		}
+
+		$this->type    = $prev[0];
+		$this->blocks  = $prev[1];
+		$this->kinds   = $prev[2];
+		$this->marks   = $prev[3];
+		$this->heading = $prev[4];
+		$this->data    = $prev[5];
+		$this->finish_frame( $done[0], $done[1], $done[2] );
+	}
+
+	/**
+	 * What a finished frame adds to the one around it.
+	 *
+	 * @param string              $type   Frame type.
+	 * @param string[]            $blocks Its finished blocks.
+	 * @param array<string,mixed> $data   Its extra state.
+	 */
+	private function finish_frame( string $type, array $blocks, array $data ): void {
+		if ( 'li' === $type ) {
+			$item = implode( "\n", $blocks );
+			if ( '' !== $item ) {
+				$this->data['items'][] = $item;
+			}
+		} elseif ( 'cell' === $type ) {
+			$text = implode( ' ', $blocks );
+			if ( ! empty( $data['caption'] ) ) {
+				$this->data['caption'] = trim( str_replace( "  \n", ' ', $text ) );
+			} else {
+				$this->data['row'][] = Blocks::cell( $text );
+			}
+		} elseif ( 'list' === $type && $data['items'] ) {
+			$this->add_block( Blocks::items( $data['items'], $data['ordered'] ), 'block' );
+		} elseif ( 'quote' === $type && $blocks ) {
+			$this->add_block( Blocks::quote( implode( "\n\n", $blocks ) ), 'block' );
+		} elseif ( 'table' === $type ) {
+			$rows = $data['rows'];
+			if ( $data['row'] ) {
+				$rows[] = $data['row'];
+			}
+			if ( '' !== $data['caption'] ) {
+				$this->add_block( $data['caption'], 'text' );
+			}
+			if ( $rows ) {
+				$this->add_block( Blocks::table( $rows ), 'block' );
+			}
+		}
+	}
+
+	/**
+	 * Start a table row: the one being read is kept if it has cells.
+	 */
+	private function new_row(): void {
+		if ( $this->data['row'] ) {
+			$this->data['rows'][] = $this->data['row'];
+		}
+		$this->data['row'] = array();
+	}
+
+	/**
+	 * The end of a pre or code: write its text out.
+	 */
+	private function finish_raw(): void {
+		if ( null === $this->raw ) {
+			return;
+		}
+		$text      = $this->raw;
+		$kind      = $this->raw_kind;
+		$this->raw = null;
+		if ( 'pre' === $kind ) {
+			if ( '' !== trim( $text ) ) {
+				$this->add_block( Blocks::fence( $text ), 'block' );
+			}
+			return;
+		}
+		$text = (string) preg_replace( '/[\r\n]+/', ' ', $text );
+		if ( '' !== trim( $text ) ) {
+			$this->buf .= Blocks::code_span( $text );
 		}
 	}
 
