@@ -10,6 +10,7 @@
  */
 
 use Performant\LlmsTxt\Core\Settings;
+use Performant\LlmsTxt\Bots;
 use Performant\LlmsTxt\Listed;
 
 /**
@@ -271,4 +272,22 @@ function perfllms_lab_cli_fail_build( array $args ): void {
 	}
 	perfllms_lab_fail_build( 'on' === $args[0] );
 	WP_CLI::success( 'The build-failure switch is ' . $args[0] . '.' );
+}
+
+/**
+ * One user-agent string per listed bot that has a `ua` (SPEC F7), keyed by bot key.
+ *
+ * @return array<string,string>
+ */
+function perfllms_lab_user_agents(): array {
+	$agents = array();
+	foreach ( Bots::LIST as $key => $bot ) {
+		if ( null !== $bot['ua'] ) {
+			// Only the operator's site, not its page: a page address can hold another bot's name (amazon.com/amazonbot).
+			$site           = 'https://' . wp_parse_url( $bot['url'], PHP_URL_HOST );
+			$agents[ $key ] = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ' . $bot['ua'] . '/1.0; +' . $site;
+		}
+	}
+	$agents['gptbot'] = 'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; GPTBot/1.4; +https://openai.com/gptbot';
+	return $agents;
 }
