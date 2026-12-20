@@ -8,7 +8,15 @@ import { setPluginStatus } from '../utils/main-flow';
 // refusals: anonymous, a subscriber with their own valid nonce, and the administrator with a missing
 // or wrong one. tests/e2e/fixtures/security-probe.php lists our hooks and routes, and gives a user's
 // own nonce for an action (`nonce_for`).
-const REST: string[] = [];
+const REST: string[] = [
+	'/performant-llms/v1/build',
+	'/performant-llms/v1/build/cancel',
+	'/performant-llms/v1/left-out',
+	'/performant-llms/v1/left-out/(?P<id>\\d+)',
+	'/performant-llms/v1/llms',
+	'/performant-llms/v1/settings',
+	'/performant-llms/v1/status',
+];
 const AJAX: string[] = [];
 const ADMIN_POST: string[] = [];
 
@@ -22,11 +30,40 @@ test.describe( 'Org pain suite: our entry points', () => {
 
 	test.afterAll( () => securityProbe( 'off' ) );
 
+	const calls: Array< [ string, string, object ] > = [
+		[ 'POST', 'build', {} ],
+		[ 'POST', 'build/cancel', {} ],
+		[ 'GET', 'status', {} ],
+		[ 'POST', 'llms', { per_section: 7 } ],
+		[ 'POST', 'left-out', { page: '1' } ],
+		[ 'DELETE', 'left-out/1', {} ],
+		[ 'POST', 'settings', { keep_data: true } ],
+	];
+
+	test( 'refuse a logged-out visitor, and the administrator without a valid nonce', async ( { playwright, baseURL } ) => {
+		const visitor = await playwright.request.newContext( { baseURL, storageState: { cookies: [], origins: [] } } );
+		const admin = await playwright.request.newContext( { baseURL, storageState: process.env.STORAGE_STATE_PATH } );
+		for ( const [ method, route, data ] of calls ) {
+			const url = `/index.php?rest_route=/performant-llms/v1/${ route }`;
+			const anonymous = await visitor.fetch( url, { method, data } );
+			expect( anonymous.status(), `${ method } ${ route } logged out` ).toBe( 401 );
+			// No nonce: WordPress treats the cookie request as logged out (401). A wrong one is its own 403.
+			const missing = await admin.fetch( url, { method, data } );
+			expect( missing.status(), `${ method } ${ route } without a nonce` ).toBe( 401 );
+			const wrong = await admin.fetch( url, { method, data, headers: { 'X-WP-Nonce': 'wrong' } } );
+			expect( wrong.status(), `${ method } ${ route } with a wrong nonce` ).toBe( 403 );
+		}
+		await visitor.dispose();
+		await admin.dispose();
+	} );
+
 	test( 'are the ones this spec checks', async ( { page } ) => {
 		const response = await page.request.get( '/wp-admin/admin-ajax.php?action=e2e_security_probe' );
 		expect( response.status(), 'the security probe answers' ).toBe( 200 );
 		const found = ( await response.json() ) as Probe;
-		expect( found.rest, 'REST routes of ours (add them to this spec)' ).toEqual( REST );
+		// WordPress adds the namespace's index route itself; it lists routes and does nothing.
+		const ours = found.rest.filter( ( route ) => route !== '/performant-llms/v1' ).sort();
+		expect( ours, 'REST routes of ours (add them to this spec)' ).toEqual( [ ...REST ].sort() );
 		expect( found.ajax, 'admin-ajax actions of ours (add them to this spec)' ).toEqual( AJAX );
 		expect( found.admin_post, 'admin-post actions of ours (add them to this spec)' ).toEqual( ADMIN_POST );
 	} );
