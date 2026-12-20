@@ -44,6 +44,10 @@ final class Router {
 			return;
 		}
 		Responder::send( $answer );
+		if ( 'GET' === $method && in_array( $answer['status'], array( 200, 304 ), true ) ) {
+			$agent = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
+			Reads::record( $answer['headers']['X-Performant-Llms'] ?? '', $answer['object_id'], $answer['status'], $agent );
+		}
 		exit;
 	}
 
@@ -53,7 +57,7 @@ final class Router {
 	 * @param string               $method          The request method.
 	 * @param string               $request_uri     The REQUEST_URI.
 	 * @param array<string,string> $request_headers The request headers.
-	 * @return array{status:int,headers:array<string,string>,body:string}|null
+	 * @return array{status:int,headers:array<string,string>,body:string,object_id:int}|null
 	 */
 	public static function answer_for( string $method, string $request_uri, array $request_headers ): ?array {
 		if ( 'GET' !== $method && 'HEAD' !== $method ) {
@@ -90,7 +94,7 @@ final class Router {
 	 * @param string               $path            The decoded request path.
 	 * @param string               $method          GET or HEAD.
 	 * @param array<string,string> $request_headers The request headers.
-	 * @return array{status:int,headers:array<string,string>,body:string}|null
+	 * @return array{status:int,headers:array<string,string>,body:string,object_id:int}|null
 	 */
 	private static function copy_answer( string $path, string $method, array $request_headers ): ?array {
 		$post = self::find_post( substr( $path, 0, -3 ) );
@@ -100,7 +104,7 @@ final class Router {
 		if ( self::copy_url( $post ) !== self::home_origin() . $path ) {
 			return null;
 		}
-		return Responder::copy( $post, $method, $request_headers );
+		return Responder::copy( $post, $method, $request_headers ) + array( 'object_id' => $post->ID );
 	}
 
 	/**
@@ -122,7 +126,7 @@ final class Router {
 	 *
 	 * @param string               $method          GET or HEAD.
 	 * @param array<string,string> $request_headers The request headers.
-	 * @return array{status:int,headers:array<string,string>,body:string}|null
+	 * @return array{status:int,headers:array<string,string>,body:string,object_id:int}|null
 	 */
 	private static function file_answer( string $method, array $request_headers ): ?array {
 
@@ -138,7 +142,7 @@ final class Router {
 			null,
 			$method,
 			$request_headers
-		);
+		) + array( 'object_id' => 0 );
 	}
 
 	/**
