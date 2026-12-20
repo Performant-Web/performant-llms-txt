@@ -1,10 +1,19 @@
 {
-	"_note": "Settings for the factory's WordPress.org readiness check (factory WPORG.md, factory#123). bannedTags: competitors named in SPEC.md section 4, never used as readme tags. allowedHosts: hosts the code may name without a readme 'External services' entry.",
+	"_note": "Settings for the factory's WordPress.org readiness check (factory WPORG.md, factory#123). bannedTags: competitors named in SPEC.md section 4, never used as readme tags. allowedHosts: hosts the code may name without a readme 'External services' entry. The eight bot-documentation hosts are links the owner can click on the Bots screen; the plugin never requests them.",
 	"bannedTags": [
 		"website llms.txt",
 		"geo plugin by squirrly seo",
 		"getgenie",
 		"thinkrank seo"
 	],
-	"allowedHosts": []
+	"allowedHosts": [
+		"developers.openai.com",
+		"support.claude.com",
+		"developers.google.com",
+		"support.apple.com",
+		"developers.facebook.com",
+		"developer.amazon.com",
+		"commoncrawl.org",
+		"docs.perplexity.ai"
+	]
 }
