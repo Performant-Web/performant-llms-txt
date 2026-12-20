@@ -24,6 +24,13 @@ final class JobRunner {
 	private static array $jobs = array();
 
 	/**
+	 * Registered recurring hooks: hook => interval in seconds.
+	 *
+	 * @var array<string,int>
+	 */
+	private static array $recurring = array();
+
+	/**
 	 * Forced backend, for tests: 'wp-cron', 'action-scheduler' or '' for automatic.
 	 *
 	 * @var string
@@ -42,6 +49,90 @@ final class JobRunner {
 			'time_limit' => isset( $args['time_limit'] ) ? max( 1, (int) $args['time_limit'] ) : 20,
 			'on_end'     => $args['on_end'] ?? null,
 		);
+	}
+
+	/**
+	 * Register a recurring hook (at boot). Nothing is scheduled until schedule_recurring().
+	 *
+	 * @param string   $hook     Action hook.
+	 * @param int      $interval Seconds between runs.
+	 * @param callable $callback Run on each occurrence.
+	 */
+	public static function register_recurring( string $hook, int $interval, callable $callback ): void {
+		self::$recurring[ $hook ] = max( 60, $interval );
+		add_action( $hook, $callback );
+		if ( ! has_filter( 'cron_schedules', array( self::class, 'add_schedules' ) ) ) {
+			add_filter( 'cron_schedules', array( self::class, 'add_schedules' ) ); // phpcs:ignore WordPress.WP.CronInterval.ChangeDetected
+		}
+	}
+
+	/**
+	 * Add the plugin's WP-Cron schedules.
+	 *
+	 * @param array<string,mixed> $schedules Schedules.
+	 * @return array<string,mixed>
+	 */
+	public static function add_schedules( $schedules ) {
+		foreach ( self::$recurring as $interval ) {
+			$schedules[ self::schedule_name( $interval ) ] = array(
+				'interval' => $interval,
+				/* translators: %d: minutes */
+				'display'  => sprintf( __( 'Every %d minutes', 'performant-llms-txt' ), (int) ( $interval / 60 ) ),
+			);
+		}
+		return $schedules;
+	}
+
+	/**
+	 * Schedule a registered recurring hook, once.
+	 *
+	 * @param string $hook Action hook.
+	 */
+	public static function schedule_recurring( string $hook ): void {
+		if ( ! isset( self::$recurring[ $hook ] ) || self::is_recurring_scheduled( $hook ) ) {
+			return;
+		}
+		$interval = self::$recurring[ $hook ];
+		if ( self::use_action_scheduler() ) {
+			// @phpstan-ignore-next-line Action Scheduler is optional.
+			as_schedule_recurring_action( time() + $interval, $interval, $hook, array(), self::GROUP );
+		} else {
+			wp_schedule_event( time() + $interval, self::schedule_name( $interval ), $hook );
+		}
+	}
+
+	/**
+	 * Remove a recurring hook's schedule, on either backend.
+	 *
+	 * @param string $hook Action hook.
+	 */
+	public static function unschedule_recurring( string $hook ): void {
+		wp_unschedule_hook( $hook );
+		if ( function_exists( 'as_unschedule_all_actions' ) ) {
+			as_unschedule_all_actions( $hook, array(), self::GROUP );
+		}
+	}
+
+	/**
+	 * Whether a recurring hook is scheduled on the chosen backend.
+	 *
+	 * @param string $hook Action hook.
+	 */
+	public static function is_recurring_scheduled( string $hook ): bool {
+		if ( self::use_action_scheduler() ) {
+			// @phpstan-ignore-next-line Action Scheduler is optional.
+			return false !== as_next_scheduled_action( $hook, array(), self::GROUP );
+		}
+		return false !== wp_next_scheduled( $hook );
+	}
+
+	/**
+	 * WP-Cron schedule name for an interval.
+	 *
+	 * @param int $interval Seconds.
+	 */
+	private static function schedule_name( int $interval ): string {
+		return 900 === $interval ? 'perfllms_15_minutes' : 'perfllms_' . $interval . '_seconds';
 	}
 
 	/**
@@ -173,6 +264,9 @@ final class JobRunner {
 			if ( $job['running'] ) {
 				self::end( $name, $job, 'cancelled', '' );
 			}
+		}
+		foreach ( array_keys( self::$recurring ) as $hook ) {
+			self::unschedule_recurring( $hook );
 		}
 		wp_unschedule_hook( self::HOOK );
 		if ( function_exists( 'as_unschedule_all_actions' ) ) {

@@ -1,0 +1,156 @@
+<?php
+/**
+ * Tests for Changes (SPEC F1, F2).
+ *
+ * @package Performant\LlmsTxt
+ */
+
+namespace Performant\LlmsTxt\Tests;
+
+use Performant\LlmsTxt\Core\Settings;
+use Performant\LlmsTxt\LlmsTxt\Store;
+use WP_UnitTestCase;
+
+/**
+ * Covers Changes.
+ */
+class ChangesTest extends WP_UnitTestCase {
+
+	/**
+	 * HTTP requests seen.
+	 *
+	 * @var int
+	 */
+	private int $http = 0;
+
+	public function set_up() {
+		parent::set_up();
+		delete_option( 'perfllms_settings' );
+		delete_option( 'perfllms_state' );
+		update_option( 'perfllms_llms_on', 1 );
+		$this->http = 0;
+		add_filter(
+			'pre_http_request',
+			function ( $pre ) {
+				++$this->http;
+				return $pre;
+			}
+		);
+	}
+
+	private function our_events(): array {
+		$ours = array();
+		foreach ( _get_cron_array() as $time => $hooks ) {
+			foreach ( array_keys( $hooks ) as $hook ) {
+				if ( 0 === strpos( $hook, 'perfllms' ) ) {
+					$ours[] = $time . $hook;
+				}
+			}
+		}
+		return $ours;
+	}
+
+	private function reset(): void {
+		Store::clear_stale();
+	}
+
+	public function test_publishing_flags_cheaply() {
+		$id = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		$this->reset();
+		$crons = $this->our_events();
+		wp_update_post(
+			array(
+				'ID'          => $id,
+				'post_status' => 'publish',
+			)
+		);
+		$this->assertTrue( Store::is_stale() );
+		$this->assertSame( 0, $this->http );
+		$this->assertSame( $crons, $this->our_events() );
+	}
+
+	public function test_saving_published_flags() {
+		$id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$this->reset();
+		wp_update_post(
+			array(
+				'ID'         => $id,
+				'post_title' => 'New',
+			)
+		);
+		$this->assertTrue( Store::is_stale() );
+	}
+
+	public function test_unpublish_delete_and_site_options_flag() {
+		$id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$this->reset();
+		wp_update_post(
+			array(
+				'ID'          => $id,
+				'post_status' => 'draft',
+			)
+		);
+		$this->assertTrue( Store::is_stale() );
+
+		$id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$this->reset();
+		wp_delete_post( $id, true );
+		$this->assertTrue( Store::is_stale() );
+
+		update_option( 'permalink_structure', '/%category%/%postname%/' );
+		foreach ( array(
+			'blogname'            => 'A new name',
+			'blogdescription'     => 'A new tagline',
+			'permalink_structure' => '/archive/%postname%/',
+		) as $name => $value ) {
+			$this->reset();
+			update_option( $name, $value );
+			$this->assertTrue( Store::is_stale(), $name );
+		}
+	}
+
+	public function test_drafts_autosaves_and_private_types_do_not_flag() {
+		$this->reset();
+		$draft = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		wp_update_post(
+			array(
+				'ID'         => $draft,
+				'post_title' => 'x',
+			)
+		);
+		$this->assertFalse( Store::is_stale() );
+		wp_insert_post(
+			array(
+				'post_type'   => 'revision',
+				'post_status' => 'inherit',
+				'post_parent' => $draft,
+				'post_name'   => $draft . '-autosave-v1',
+			)
+		);
+		$this->assertFalse( Store::is_stale() );
+		register_post_type( 'perfllms_hidden', array( 'public' => false ) );
+		self::factory()->post->create(
+			array(
+				'post_type'   => 'perfllms_hidden',
+				'post_status' => 'publish',
+			)
+		);
+		$this->assertFalse( Store::is_stale() );
+	}
+
+	public function test_off_flags_nothing() {
+		update_option( 'perfllms_llms_on', 0 );
+		$this->reset();
+		self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		update_option( 'blogname', 'Something else' );
+		$this->assertFalse( Store::is_stale() );
+	}
+
+	public function test_deleting_left_out_post_removes_it_even_when_off() {
+		update_option( 'perfllms_llms_on', 0 );
+		$id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		Settings::update( array( 'left_out' => array( $id ) ) );
+		wp_delete_post( $id, true );
+		$this->assertSame( array(), Settings::value( 'left_out' ) );
+	}
+}
