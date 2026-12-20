@@ -32,4 +32,8 @@ $perfllms_disabled = ! empty( $view['build']['running'] );
 		<span class="perfllms-error" role="alert"></span>
 	</p>
 <?php endif; ?>
+<?php
+require __DIR__ . '/llms-settings.php';
+require __DIR__ . '/left-out.php';
+?>
 </div>

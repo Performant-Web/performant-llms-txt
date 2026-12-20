@@ -1,0 +1,96 @@
+<?php
+/**
+ * Tests for the llms.txt tab's settings form and left-out box (SPEC F1, F2, F8).
+ *
+ * @package Performant\LlmsTxt
+ */
+
+namespace Performant\LlmsTxt\Tests\Admin;
+
+use Performant\LlmsTxt\Admin\Screen;
+use Performant\LlmsTxt\Core\Settings;
+use WP_UnitTestCase;
+
+/**
+ * Covers the tab's two templates.
+ */
+class LlmsTabTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		delete_option( Settings::OPTION );
+	}
+
+	private function render(): string {
+		ob_start();
+		Screen::render();
+		return (string) ob_get_clean();
+	}
+
+	public function test_one_checkbox_per_choice_and_none_for_attachment() {
+		register_post_type(
+			'book',
+			array(
+				'public' => true,
+				'labels' => array( 'name' => 'Books' ),
+			)
+		);
+		$html = $this->render();
+		$this->assertMatchesRegularExpression( '/name="types" value="page"\s+checked/', $html );
+		$this->assertMatchesRegularExpression( '/name="types" value="post"\s+checked/', $html );
+		$this->assertMatchesRegularExpression( '/name="types" value="book"\s*>/', $html );
+		$this->assertStringNotContainsString( 'value="attachment"', $html );
+		unregister_post_type( 'book' );
+	}
+
+	public function test_stored_values_are_shown() {
+		Settings::update(
+			array(
+				'summary'     => 'About us',
+				'per_section' => 42,
+			)
+		);
+		$html = $this->render();
+		$this->assertStringContainsString( 'About us</textarea>', $html );
+		$this->assertStringContainsString( 'value="42"', $html );
+		$this->assertStringContainsString( 'maxlength="300"', $html );
+	}
+
+	public function test_empty_list() {
+		$this->assertStringContainsString( 'No page is left out.', $this->render() );
+	}
+
+	public function test_rows_in_stored_order_with_draft_and_deleted() {
+		$a     = self::factory()->post->create( array( 'post_title' => 'Alpha <i>one</i>' ) );
+		$draft = self::factory()->post->create(
+			array(
+				'post_title'  => 'Beta',
+				'post_status' => 'draft',
+			)
+		);
+		$none  = self::factory()->post->create( array( 'post_title' => '' ) );
+		Settings::update( array( 'left_out' => array( $draft, 999999, $a, $none ) ) );
+		$html = $this->render();
+		$this->assertStringNotContainsString( 'No page is left out.', $html );
+		$this->assertStringContainsString( '(deleted page 999999)', $html );
+		$this->assertStringContainsString( '(no title)', $html );
+		$this->assertStringContainsString( 'Alpha one', $html );
+		$this->assertMatchesRegularExpression( '/Beta<\/strong> ID ' . $draft . ' \(Draft\)/', $html );
+		$this->assertStringContainsString( 'data-perfllms-route="left-out/' . $a . '"', $html );
+		$this->assertLessThan( strpos( $html, '(deleted page' ), strpos( $html, 'Beta' ) );
+		$this->assertLessThan( strpos( $html, 'Alpha' ), strpos( $html, '(deleted page' ) );
+	}
+
+	public function test_a_thousand_left_out_pages_stay_in_the_query_budget() {
+		global $wpdb;
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own switch.
+		}
+		$ids = self::factory()->post->create_many( 1000, array( 'post_status' => 'draft' ) );
+		Settings::update( array( 'left_out' => $ids ) );
+		$wpdb->queries = array();
+		$html          = $this->render();
+		$this->assertLessThanOrEqual( 8, count( $wpdb->queries ) );
+		$this->assertSame( 1000, substr_count( $html, 'Put back' ) );
+	}
+}

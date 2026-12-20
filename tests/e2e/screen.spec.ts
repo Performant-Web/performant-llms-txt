@@ -35,4 +35,38 @@ test.describe( 'Screen', () => {
 		await expect( keep ).toBeChecked();
 		wpCli( 'option delete perfllms_file' );
 	} );
+
+	test( 'saves post types and leaves a page out and puts it back', async ( { admin, page, requestUtils } ) => {
+		test.setTimeout( 240_000 );
+		const title = `Secret nook ${ Date.now() }`;
+		const created = await requestUtils.createPage( { title, content: 'Hidden.', status: 'publish' } );
+		await admin.visitAdminPage( SCREEN );
+		await page.getByRole( 'button', { name: 'Build preview' } ).click();
+		const file = page.getByRole( 'textbox', { name: 'llms.txt' } );
+		await expect( file ).toBeVisible( { timeout: 60_000 } );
+		await expect( file ).toHaveValue( new RegExp( title ) );
+
+		await page.getByLabel( 'Page address or ID' ).fill( created.link );
+		await page.getByRole( 'button', { name: 'Leave out' } ).click();
+		await expect( page.getByText( 'ID ' + created.id ) ).toBeVisible( { timeout: 60_000 } );
+		await expect
+			.poll( async () => {
+				await page.reload();
+				return ( await file.inputValue() ).includes( title );
+			}, { timeout: 90_000, intervals: [ 3_000 ] } )
+			.toBe( false );
+
+		await page.getByRole( 'button', { name: 'Put back' } ).click();
+		await expect( page.getByText( 'No page is left out.' ) ).toBeVisible( { timeout: 60_000 } );
+
+		await page.getByLabel( 'Page address or ID' ).fill( 'http://localhost:8888/not-a-page-here' );
+		await page.getByRole( 'button', { name: 'Leave out' } ).click();
+		await expect( page.getByText( 'No page was found for that address or ID.' ) ).toBeVisible();
+
+		const posts = page.getByLabel( 'Posts', { exact: true } );
+		await posts.uncheck();
+		await page.getByRole( 'button', { name: 'Save changes' } ).click();
+		await expect( page.getByLabel( 'Posts', { exact: true } ) ).not.toBeChecked( { timeout: 60_000 } );
+		wpCli( 'option delete perfllms_file' );
+	} );
 } );

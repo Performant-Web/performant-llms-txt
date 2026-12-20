@@ -11,6 +11,7 @@ use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\Jobs;
 use Performant\LlmsTxt\Lifecycle;
+use Performant\LlmsTxt\Listed;
 use Performant\LlmsTxt\LlmsTxt\Store;
 use Performant\LlmsTxt\Status;
 
@@ -119,6 +120,10 @@ final class Screen {
 			'record'   => Store::get(),
 			'keep'     => (bool) Settings::value( 'keep_data' ),
 		);
+		if ( 'llms' === $tab ) {
+			$view['settings'] = self::settings_data();
+			$view['left_out'] = self::left_out_rows();
+		}
 		require __DIR__ . '/views/screen.php';
 	}
 
@@ -150,5 +155,60 @@ final class Screen {
 			(string) $date,
 			number_format_i18n( $total )
 		);
+	}
+
+	/**
+	 * What the settings form shows: the choices and the stored values.
+	 *
+	 * @return array{choices:array<string,string>,types:string[],per_section:int,summary:string}
+	 */
+	public static function settings_data(): array {
+		return array(
+			'choices'     => Listed::type_choices(),
+			'types'       => array_map( 'strval', (array) Settings::value( 'types' ) ),
+			'per_section' => (int) Settings::value( 'per_section' ),
+			'summary'     => (string) Settings::value( 'summary' ),
+		);
+	}
+
+	/**
+	 * The left-out list in its stored order, from one query.
+	 *
+	 * @return array<int,array{id:int,title:string,status:string,deleted:bool}>
+	 */
+	public static function left_out_rows(): array {
+		$ids = array_values( array_filter( array_map( 'intval', (array) Settings::value( 'left_out' ) ) ) );
+		if ( ! $ids ) {
+			return array();
+		}
+		$found = array();
+		foreach ( get_posts(
+			array(
+				'post__in'               => $ids,
+				'post_type'              => 'any',
+				'post_status'            => 'any',
+				'orderby'                => 'post__in',
+				'posts_per_page'         => -1,
+				'no_found_rows'          => true,
+				'update_post_meta_cache' => false,
+				'update_post_term_cache' => false,
+			)
+		) as $post ) {
+			$found[ (int) $post->ID ] = $post;
+		}
+		$rows = array();
+		foreach ( $ids as $id ) {
+			$post   = $found[ $id ] ?? null;
+			$status = $post ? $post->post_status : '';
+			$object = $status && 'publish' !== $status ? get_post_status_object( $status ) : null;
+			$title  = $post ? trim( wp_strip_all_tags( $post->post_title ) ) : '';
+			$rows[] = array(
+				'id'      => $id,
+				'title'   => $post ? ( '' !== $title ? $title : __( '(no title)', 'performant-llms-txt' ) ) : '',
+				'status'  => $object ? (string) $object->label : '',
+				'deleted' => null === $post,
+			);
+		}
+		return $rows;
 	}
 }
