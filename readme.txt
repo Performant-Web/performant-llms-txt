@@ -17,3 +17,4 @@ Performant LLMs.txt is in development and not yet released.
 
 = 0.1.0 =
 * In development.
+* New: Settings → LLMs.txt shows the status, builds a preview of llms.txt and rebuilds it.
