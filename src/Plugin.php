@@ -30,6 +30,9 @@ final class Plugin {
 
 		add_action( Core\JobRunner::HOOK, array( Core\JobRunner::class, 'run' ) );
 		Jobs::register();
+		add_action( 'admin_init', array( Lifecycle::class, 'maybe_upgrade' ) );
+		add_action( 'wp_initialize_site', array( Lifecycle::class, 'initialize_site' ), 200 );
+		add_action( 'wp_uninitialize_site', array( Lifecycle::class, 'uninitialize_site' ) );
 
 		/**
 		 * Fires once the plugin has booted.
