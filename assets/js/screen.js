@@ -11,8 +11,11 @@
 	}
 
 	function send( el, data ) {
-		el.disabled = true;
-		show( el, '' );
+		const btn = el.matches( 'form' )
+			? el.querySelector( '[type="submit"]' )
+			: el;
+		btn.disabled = true;
+		show( btn, '' );
 		const args = {
 			path: NS + el.dataset.perfllmsRoute,
 			method: el.dataset.perfllmsMethod,
@@ -25,11 +28,11 @@
 				window.location.reload();
 			},
 			function ( error ) {
-				el.disabled = false;
+				btn.disabled = false;
 				if ( el.type === 'checkbox' ) {
 					el.checked = ! el.checked;
 				}
-				show( el, ( error && error.message ) || '' );
+				show( btn, ( error && error.message ) || '' );
 			}
 		);
 	}
@@ -39,6 +42,26 @@
 		if ( el ) {
 			send( el );
 		}
+	} );
+
+	document.addEventListener( 'submit', function ( event ) {
+		const form = event.target;
+		if ( ! form.matches || ! form.matches( 'form[data-perfllms-route]' ) ) {
+			return;
+		}
+		event.preventDefault();
+		const f = form.elements;
+		if ( form.dataset.perfllmsKind === 'left-out' ) {
+			send( form, { page: f.page.value } );
+			return;
+		}
+		send( form, {
+			summary: f.summary.value,
+			types: Array.from(
+				form.querySelectorAll( 'input[name="types"]:checked' )
+			).map( ( box ) => box.value ),
+			per_section: parseInt( f.per_section.value, 10 ) || 0,
+		} );
 	} );
 
 	document.addEventListener( 'change', function ( event ) {
