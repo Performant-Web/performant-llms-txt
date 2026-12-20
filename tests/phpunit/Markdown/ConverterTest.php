@@ -79,4 +79,27 @@ class ConverterTest extends WP_UnitTestCase {
 	public function test_incomplete_tag_is_dropped(): void {
 		$this->assertSame( "Hello\n", Converter::convert( '<p>Hello</p><p class="x', self::BASE ) );
 	}
+
+	/**
+	 * A list three deep is indented 0, 4 and 8 spaces.
+	 */
+	public function test_nested_list_indent(): void {
+		$out = Converter::convert( '<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li></ul>', self::BASE );
+		$this->assertSame( "- a\n    - b\n        - c\n", $out );
+	}
+
+	/**
+	 * A pipe in a cell is escaped.
+	 */
+	public function test_pipe_in_cell(): void {
+		$this->assertStringContainsString( '| a\\|b |', Converter::convert( '<table><tr><td>a|b</td></tr></table>', self::BASE ) );
+	}
+
+	/**
+	 * Fences grow around backticks and pre text stays unescaped.
+	 */
+	public function test_pre_fences_and_raw_text(): void {
+		$this->assertSame( "````\n```\n````\n", Converter::convert( '<pre>```</pre>', self::BASE ) );
+		$this->assertSame( "```\n<b> *x*\n```\n", Converter::convert( '<pre>&lt;b&gt; *x*</pre>', self::BASE ) );
+	}
 }
