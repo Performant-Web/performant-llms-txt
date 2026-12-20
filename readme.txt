@@ -20,4 +20,5 @@ Performant LLMs.txt is in development and not yet released.
 * New: Settings → LLMs.txt shows the status, builds a preview of llms.txt and rebuilds it.
 * New: when llms.txt is on, it is answered at your home address from the stored file, with 304 and HEAD support.
 * New: when Markdown copies are on, every listed page also answers at its address ending in .md, made as a logged-out visitor sees it.
+* New: reads of llms.txt and the copies by listed AI bots are counted (a time, the bot and what was read; no IP address or user agent).
 * New: the llms.txt tab sets the summary, post types and links per section, and leaves pages out of the file.

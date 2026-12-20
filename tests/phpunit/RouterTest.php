@@ -9,6 +9,7 @@ namespace Performant\LlmsTxt\Tests;
 
 use Performant\LlmsTxt\Lifecycle;
 use Performant\LlmsTxt\LlmsTxt\Store;
+use Performant\LlmsTxt\Reads;
 use Performant\LlmsTxt\Router;
 use WP_UnitTestCase;
 
@@ -203,5 +204,31 @@ class RouterTest extends WP_UnitTestCase {
 			static fn( $q ) => false !== strpos( $q[2], 'Performant\\LlmsTxt' ) && ! preg_match( '/url_to_postid|get_post|the_content/', $q[2] )
 		);
 		$this->assertLessThanOrEqual( 4, count( $ours ), implode( "\n", array_column( $ours, 0 ) ) );
+	}
+
+	public function test_answers_carry_the_object_id() {
+		$this->assertSame( 0, Router::answer_for( 'GET', '/llms.txt', array() )['object_id'] );
+		$this->copies_on();
+		$id = self::factory()->post->create( array( 'post_name' => 'hello-world' ) );
+		$this->assertSame( $id, Router::answer_for( 'GET', '/hello-world.md', array() )['object_id'] );
+	}
+
+	public function test_a_recorded_read_stays_within_the_query_budget() {
+		global $wpdb;
+		$this->copies_on();
+		$id = self::factory()->post->create( array( 'post_name' => 'hello-world' ) );
+		Lifecycle::ensure_table();
+		$ua = 'Mozilla/5.0 (compatible; GPTBot/1.4; +https://openai.com/gptbot)';
+		// llms.txt: the file (1) and the read row (1), plus the trim on every 500th row: at most 3.
+		$before = $wpdb->num_queries;
+		$answer = Router::answer_for( 'GET', '/llms.txt', array() );
+		Reads::record( 'llms', $answer['object_id'], $answer['status'], $ua );
+		$this->assertLessThanOrEqual( 3, $wpdb->num_queries - $before );
+		// A copy: the read adds one query (two on the trim) to the lookup of the post, which the Router tests do not count as ours.
+		$answer = Router::answer_for( 'GET', '/hello-world.md', array() );
+		$before = $wpdb->num_queries;
+		Reads::record( 'md', $answer['object_id'], $answer['status'], $ua );
+		$this->assertSame( 1, $wpdb->num_queries - $before );
+		$this->assertSame( $id, $answer['object_id'] );
 	}
 }

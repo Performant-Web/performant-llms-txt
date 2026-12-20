@@ -8,6 +8,7 @@
 namespace Performant\LlmsTxt\Tests;
 
 use Performant\LlmsTxt\Core\JobRunner;
+use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\Jobs;
 use Performant\LlmsTxt\LlmsTxt\Store;
 use WP_UnitTestCase;
@@ -62,11 +63,31 @@ class JobsRefreshTest extends WP_UnitTestCase {
 	public function test_nothing_flagged_costs_one_query_and_starts_nothing() {
 		global $wpdb;
 		Store::clear_stale();
+		State::update( array( 'trim_day' => gmdate( 'Y-m-d' ) ) );
 		wp_cache_delete( 'perfllms_state', 'options' );
 		$before = $wpdb->num_queries;
 		Jobs::refresh();
 		$this->assertSame( 1, $wpdb->num_queries - $before );
 		$this->assertFalse( Jobs::build_status()['running'] );
+	}
+
+	public function test_the_reads_are_trimmed_once_a_day() {
+		Store::clear_stale();
+		State::update( array( 'trim_day' => gmdate( 'Y-m-d', time() - DAY_IN_SECONDS ) ) );
+		$trims = 0;
+		$count = function ( $query ) use ( &$trims ) {
+			if ( false !== strpos( $query, 'DELETE FROM' ) && false !== strpos( $query, 'perfllms_reads' ) ) {
+				++$trims;
+			}
+			return $query;
+		};
+		add_filter( 'query', $count );
+		Jobs::refresh();
+		$this->assertSame( 1, $trims );
+		$this->assertSame( gmdate( 'Y-m-d' ), State::value( 'trim_day' ) );
+		Jobs::refresh();
+		$this->assertSame( 1, $trims );
+		remove_filter( 'query', $count );
 	}
 
 	public function test_running_build_gets_no_second() {

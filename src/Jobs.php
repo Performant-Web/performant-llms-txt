@@ -9,6 +9,7 @@ namespace Performant\LlmsTxt;
 
 use Performant\LlmsTxt\Core\Events;
 use Performant\LlmsTxt\Core\JobRunner;
+use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\LlmsTxt\Builder;
 use Performant\LlmsTxt\LlmsTxt\Store;
 
@@ -57,6 +58,11 @@ final class Jobs {
 	public static function refresh(): void {
 		if ( Store::is_stale() && '1' === (string) get_option( 'perfllms_llms_on' ) ) {
 			self::start_build();
+		}
+		$today = gmdate( 'Y-m-d' );
+		if ( State::value( 'trim_day' ) !== $today ) {
+			Reads::trim_old();
+			State::update( array( 'trim_day' => $today ) );
 		}
 	}
 
