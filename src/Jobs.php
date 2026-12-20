@@ -1,0 +1,128 @@
+<?php
+/**
+ * The llms.txt build job (SPEC F2, §9).
+ *
+ * @package Performant\LlmsTxt
+ */
+
+namespace Performant\LlmsTxt;
+
+use Performant\LlmsTxt\Core\Events;
+use Performant\LlmsTxt\Core\JobRunner;
+use Performant\LlmsTxt\LlmsTxt\Builder;
+use Performant\LlmsTxt\LlmsTxt\Store;
+
+/**
+ * Runs the build on the job runner, in batches, and decides what happens when it ends.
+ * The stored file is replaced only when a build finishes, so a failed or cancelled build leaves the earlier one.
+ */
+final class Jobs {
+
+	public const BUILD       = 'build';
+	private const BATCH      = 200;
+	private const TIME_LIMIT = 20;
+
+	/**
+	 * Register the build job with the runner.
+	 */
+	public static function register(): void {
+		JobRunner::register(
+			self::BUILD,
+			array(
+				'callback'   => array( self::class, 'build_batch' ),
+				'time_limit' => self::TIME_LIMIT,
+				'on_end'     => array( self::class, 'build_ended' ),
+			)
+		);
+	}
+
+	/**
+	 * Start a build.
+	 *
+	 * @return bool False when a build is already running.
+	 */
+	public static function start_build(): bool {
+		if ( JobRunner::status( self::BUILD )['running'] ) {
+			return false;
+		}
+		Store::clear_stale();
+		return JobRunner::start( self::BUILD, Builder::start() );
+	}
+
+	/**
+	 * Ask for a build from any trigger other than the owner's button.
+	 *
+	 * @return string `started`, or `queued` when a build is running (the file is flagged out of date).
+	 */
+	public static function request_build(): string {
+		if ( self::start_build() ) {
+			return 'started';
+		}
+		Store::flag_stale();
+		return 'queued';
+	}
+
+	/**
+	 * Cancel the running build.
+	 *
+	 * @return bool True when a build was running.
+	 */
+	public static function cancel_build(): bool {
+		return JobRunner::cancel( self::BUILD );
+	}
+
+	/**
+	 * The build's status.
+	 *
+	 * @return array{running:bool,progress:array<string,int>}
+	 */
+	public static function build_status(): array {
+		$status = JobRunner::status( self::BUILD );
+		return array(
+			'running'  => (bool) $status['running'],
+			'progress' => (array) $status['progress'],
+		);
+	}
+
+	/**
+	 * One batch of the build.
+	 *
+	 * @param array<string,mixed> $state    The build state.
+	 * @param float               $deadline A microtime() float.
+	 * @return array<string,mixed>
+	 */
+	public static function build_batch( array $state, float $deadline ): array {
+		$result = Builder::step( $state, self::BATCH, $deadline );
+		return array(
+			'state'    => $result['state'],
+			'done'     => $result['done'],
+			'progress' => array(
+				'done'  => (int) $result['state']['read'],
+				'total' => 0,
+			),
+		);
+	}
+
+	/**
+	 * What happens when the build ends.
+	 *
+	 * @param string              $result done, failed or cancelled.
+	 * @param array<string,mixed> $state  The build state.
+	 * @param string              $error  The failure message.
+	 */
+	public static function build_ended( string $result, array $state, string $error ): void {
+		if ( 'done' === $result ) {
+			Store::replace( Builder::finish( $state ) );
+			Store::clear_error();
+			if ( Store::is_stale() ) {
+				self::start_build();
+			}
+			return;
+		}
+		if ( 'failed' === $result ) {
+			Events::failure( self::BUILD, $error );
+			Store::set_error( $error );
+		}
+		Store::flag_stale();
+	}
+}
