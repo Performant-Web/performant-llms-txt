@@ -1,0 +1,19 @@
+=== Performant LLMs.txt ===
+Tags: llms.txt, ai crawlers, robots.txt, markdown, ai search
+Requires at least: 6.8
+Tested up to: 7.2
+Requires PHP: 8.0
+Stable tag: 0.1.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Publish llms.txt and Markdown copies of your pages, choose which AI bots may crawl your site, and see which ones read them. No account needed.
+
+== Description ==
+
+Performant LLMs.txt is in development and not yet released.
+
+== Changelog ==
+
+= 0.1.0 =
+* In development.
