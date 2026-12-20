@@ -8,7 +8,7 @@ const PLUGIN = 'performant-llms-txt/performant-llms-txt';
 
 type Entry = { key: string; label: string };
 
-const OURS: Entry[] = [];
+const OURS: Entry[] = [ { key: 'options-general.php → options-general.php?page=performant-llms-txt', label: 'LLMs.txt' } ];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
 	await page.goto( '/wp-admin/index.php' );
