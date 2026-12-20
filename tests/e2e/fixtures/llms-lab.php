@@ -70,6 +70,11 @@ function perfllms_lab_fixtures(): array {
 			'type'   => 'page',
 			'status' => 'publish',
 		),
+		'lab-members'    => array(
+			'type'    => 'page',
+			'status'  => 'publish',
+			'content' => 'Lab members text.',
+		),
 		'lab-book-1'     => array(
 			'type'   => 'book',
 			'status' => 'publish',
@@ -139,7 +144,7 @@ function perfllms_lab_ensure( string $slug, array $fixture ): int {
 			'post_status'   => $fixture['status'],
 			'post_name'     => $slug,
 			'post_title'    => ucwords( str_replace( '-', ' ', $slug ) ),
-			'post_content'  => 'Lab fixture ' . $slug . '.',
+			'post_content'  => $fixture['content'] ?? 'Lab fixture ' . $slug . '.',
 			'post_password' => $fixture['password'] ?? '',
 			'post_date'     => $fixture['date'] ?? '',
 		),
@@ -216,7 +221,21 @@ function perfllms_lab_filter_listed( bool $listed, $post ): bool {
 	return 'lab-filtered' === $post->post_name ? false : $listed;
 }
 
+/**
+ * The members-only page: logged-out visitors see "Members only" instead of its content.
+ *
+ * @param string $content The page's HTML.
+ */
+function perfllms_lab_members_only( string $content ): string {
+	$post = get_post();
+	if ( $post && 'lab-members' === $post->post_name && ! is_user_logged_in() ) {
+		return 'Members only';
+	}
+	return $content;
+}
+
 add_action( 'init', 'perfllms_lab_register_types' );
+add_filter( 'the_content', 'perfllms_lab_members_only' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
 add_filter( 'query', 'perfllms_lab_break_build_query' );
 add_filter( 'perfllms_is_listed', 'perfllms_lab_filter_listed', 10, 2 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
 

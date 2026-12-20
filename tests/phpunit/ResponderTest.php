@@ -68,4 +68,23 @@ class ResponderTest extends WP_UnitTestCase {
 		$this->assertSame( $get['headers'], $head['headers'] );
 		$this->assertSame( '', $head['body'] );
 	}
+
+	public function test_copy_gives_304_and_head_without_rendering() {
+		$post  = self::factory()->post->create_and_get( array( 'post_content' => 'Hi' ) );
+		$calls = 0;
+		add_filter(
+			'the_content',
+			static function ( $c ) use ( &$calls ) {
+				++$calls;
+				return $c;
+			}
+		);
+		$since = gmdate( 'D, d M Y H:i:s', strtotime( $post->post_modified_gmt . ' UTC' ) ) . ' GMT';
+		$this->assertSame( 304, Responder::copy( $post, 'GET', array( 'If-Modified-Since' => $since ) )['status'] );
+		$head = Responder::copy( $post, 'HEAD', array() );
+		$this->assertSame( '', $head['body'] );
+		$this->assertSame( 'md', $head['headers']['X-Performant-Llms'] );
+		$this->assertSame( 0, $calls );
+		$this->assertStringContainsString( 'Hi', Responder::copy( $post, 'GET', array() )['body'] );
+	}
 }
