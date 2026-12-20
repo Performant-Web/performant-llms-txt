@@ -90,6 +90,7 @@ class LabTest extends WP_UnitTestCase {
 			'lab-left-out'   => 'left_out',
 			'lab-posts-page' => 'posts_page',
 			'lab-filtered'   => 'filter',
+			'lab-members'    => 'listed',
 		);
 		foreach ( $expected as $slug => $reason ) {
 			$this->assertSame( $reason, Listed::reason( get_post( $ids[ $slug ] ) ), $slug );
@@ -123,6 +124,13 @@ class LabTest extends WP_UnitTestCase {
 		// Core sets page_for_posts to 0 when the page it points to is deleted.
 		$this->assertSame( 0, (int) get_option( 'page_for_posts' ) );
 		$this->assertSame( array(), array_map( 'intval', (array) Settings::value( 'left_out' ) ) );
+	}
+
+	public function test_members_page_is_seeded_and_reset_removes_it() {
+		$ids = perfllms_lab_seed();
+		$this->assertSame( 'Lab members text.', get_post( $ids['lab-members'] )->post_content );
+		perfllms_lab_reset();
+		$this->assertNull( get_page_by_path( 'lab-members' ) );
 	}
 
 	public function test_a_failed_build_keeps_the_earlier_file_and_says_so() {

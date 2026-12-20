@@ -7,6 +7,9 @@
 
 namespace Performant\LlmsTxt;
 
+use Performant\LlmsTxt\Markdown\Renderer;
+use WP_Post;
+
 /**
  * Turns a body into a status, headers and body, with 304 and HEAD handled. Shared with the copies.
  */
@@ -47,6 +50,40 @@ final class Responder {
 			'status'  => 200,
 			'headers' => $headers,
 			'body'    => 'HEAD' === $method ? '' : $body,
+		);
+	}
+
+	/**
+	 * The answer for a post's Markdown copy; the copy is made only when a body is sent.
+	 *
+	 * @param WP_Post              $post            The post.
+	 * @param string               $method          GET or HEAD.
+	 * @param array<string,string> $request_headers The request headers.
+	 * @return array{status:int,headers:array<string,string>,body:string}
+	 */
+	public static function copy( WP_Post $post, string $method, array $request_headers ): array {
+		$modified = (int) strtotime( $post->post_modified_gmt . ' UTC' );
+		$headers  = array(
+			'Content-Type'           => 'text/markdown; charset=utf-8',
+			'Last-Modified'          => gmdate( 'D, d M Y H:i:s', $modified ) . ' GMT',
+			'Link'                   => '<' . get_permalink( $post ) . '>; rel="canonical"',
+			'X-Content-Type-Options' => 'nosniff',
+			'X-Performant-Llms'      => 'md',
+		);
+
+		$request = array_change_key_case( $request_headers, CASE_LOWER );
+		$since   = isset( $request['if-modified-since'] ) ? strtotime( (string) $request['if-modified-since'] ) : false;
+		if ( false !== $since && $since >= $modified ) {
+			return array(
+				'status'  => 304,
+				'headers' => $headers,
+				'body'    => '',
+			);
+		}
+		return array(
+			'status'  => 200,
+			'headers' => $headers,
+			'body'    => 'HEAD' === $method ? '' : Renderer::copy( $post ),
 		);
 	}
 

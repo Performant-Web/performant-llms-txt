@@ -99,4 +99,109 @@ class RouterTest extends WP_UnitTestCase {
 		Lifecycle::activate();
 		$this->assertNull( Router::answer_for( 'GET', '/llms.txt', array() ) );
 	}
+
+	private function copies_on(): void {
+		update_option( 'perfllms_md_on', 1 );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+	}
+
+	public function test_a_listed_post_answers_with_its_copy() {
+		$this->copies_on();
+		$id     = self::factory()->post->create(
+			array(
+				'post_name'    => 'hello-world',
+				'post_title'   => 'Hello world',
+				'post_content' => '<p>Hi</p>',
+			)
+		);
+		$answer = Router::answer_for( 'GET', '/hello-world.md', array() );
+		$this->assertSame( 200, $answer['status'] );
+		$this->assertSame( 'text/markdown; charset=utf-8', $answer['headers']['Content-Type'] );
+		$this->assertSame( 'md', $answer['headers']['X-Performant-Llms'] );
+		$this->assertSame( '<' . get_permalink( $id ) . '>; rel="canonical"', $answer['headers']['Link'] );
+		$this->assertSame( "# Hello world\n\nSource: " . get_permalink( $id ) . "\n\nHi\n", $answer['body'] );
+		$this->assertSame( home_url( '/hello-world.md' ), Router::copy_url( get_post( $id ) ) );
+	}
+
+	public function test_addresses_that_are_not_a_listed_copy_give_null() {
+		$this->copies_on();
+		self::factory()->post->create( array( 'post_name' => 'hello-world' ) );
+		self::factory()->post->create(
+			array(
+				'post_name'   => 'a-draft',
+				'post_status' => 'draft',
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_name'   => 'next-week',
+				'post_status' => 'future',
+				'post_date'   => gmdate( 'Y-m-d H:i:s', time() + DAY_IN_SECONDS ),
+			)
+		);
+		self::factory()->post->create(
+			array(
+				'post_name'     => 'secret',
+				'post_type'     => 'page',
+				'post_password' => 'x',
+			)
+		);
+		foreach ( array( '/a-draft.md', '/next-week.md', '/secret.md', '/hello-world/.md', '/Hello-World.md', '/nothing.md' ) as $uri ) {
+			$this->assertNull( Router::answer_for( 'GET', $uri, array() ), $uri );
+		}
+	}
+
+	public function test_static_front_page_is_index_md() {
+		$this->copies_on();
+		$front = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$this->assertNull( Router::answer_for( 'GET', '/index.md', array() ) );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $front );
+		$this->assertSame( 200, Router::answer_for( 'GET', '/index.md', array() )['status'] );
+		$this->assertSame( home_url( '/index.md' ), Router::copy_url( get_post( $front ) ) );
+	}
+
+	public function test_copies_off_is_null_with_no_queries() {
+		self::factory()->post->create( array( 'post_name' => 'hello-world' ) );
+		update_option( 'perfllms_md_on', 0 );
+		$GLOBALS['wpdb']->queries = array();
+		$this->assertNull( Router::answer_for( 'GET', '/hello-world.md', array() ) );
+		$this->assertCount( 0, $GLOBALS['wpdb']->queries );
+	}
+
+	public function test_if_modified_since_gives_304_without_rendering() {
+		$this->copies_on();
+		$id    = self::factory()->post->create( array( 'post_name' => 'hello-world' ) );
+		$calls = 0;
+		add_filter(
+			'the_content',
+			static function ( $c ) use ( &$calls ) {
+				++$calls;
+				return $c;
+			}
+		);
+		$since  = gmdate( 'D, d M Y H:i:s', strtotime( get_post( $id )->post_modified_gmt . ' UTC' ) ) . ' GMT';
+		$answer = Router::answer_for( 'GET', '/hello-world.md', array( 'If-Modified-Since' => $since ) );
+		$this->assertSame( 304, $answer['status'] );
+		$this->assertSame( '', $answer['body'] );
+		$this->assertSame( '', Router::answer_for( 'HEAD', '/hello-world.md', array() )['body'] );
+		$this->assertSame( 0, $calls );
+	}
+
+	public function test_a_copy_request_makes_at_most_four_queries() {
+		$this->copies_on();
+		self::factory()->post->create( array( 'post_name' => 'hello-world' ) );
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own switch.
+		}
+		wp_cache_flush();
+		$GLOBALS['wpdb']->queries = array();
+		$this->assertSame( 200, Router::answer_for( 'GET', '/hello-world.md', array() )['status'] );
+		// SPEC §10: ours are the queries whose stack passes through our code, not through the lookups of the post.
+		$ours = array_filter(
+			$GLOBALS['wpdb']->queries,
+			static fn( $q ) => false !== strpos( $q[2], 'Performant\\LlmsTxt' ) && ! preg_match( '/url_to_postid|get_post|the_content/', $q[2] )
+		);
+		$this->assertLessThanOrEqual( 4, count( $ours ), implode( "\n", array_column( $ours, 0 ) ) );
+	}
 }
