@@ -88,4 +88,21 @@ class StoreTest extends WP_UnitTestCase {
 		Store::clear_error();
 		$this->assertSame( '', Store::error() );
 	}
+
+	public function test_hold_sets_held_and_changes_nothing_else() {
+		Store::hold();
+		$this->assertNull( Store::get() );
+		Store::replace(
+			array(
+				'body'  => '# A',
+				'total' => 3,
+			)
+		);
+		$before = Store::get();
+		Store::hold();
+		$after = Store::get();
+		$this->assertTrue( $after['held'] );
+		unset( $before['held'], $after['held'] );
+		$this->assertSame( $before, $after );
+	}
 }

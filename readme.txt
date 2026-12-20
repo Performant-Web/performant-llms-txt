@@ -20,3 +20,4 @@ Performant LLMs.txt is in development and not yet released.
 * New: Settings → LLMs.txt shows the status, builds a preview of llms.txt and rebuilds it.
 * New: when llms.txt is on, it is answered at your home address from the stored file, with 304 and HEAD support.
 * New: the llms.txt tab sets the summary, post types and links per section, and leaves pages out of the file.
+* New: a switch on the llms.txt tab publishes the file after a fresh build; switching it off keeps the file and stops answering.

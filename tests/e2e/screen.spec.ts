@@ -69,4 +69,33 @@ test.describe( 'Screen', () => {
 		await expect( page.getByLabel( 'Posts', { exact: true } ) ).not.toBeChecked( { timeout: 60_000 } );
 		wpCli( 'option delete perfllms_file' );
 	} );
+
+	test( 'publishes llms.txt with the switch and unpublishes it', async ( { admin, page, request } ) => {
+		test.setTimeout( 240_000 );
+		await admin.visitAdminPage( SCREEN );
+		await page.getByRole( 'button', { name: 'Build preview' } ).click();
+		await expect( page.getByRole( 'textbox', { name: 'llms.txt' } ) ).toBeVisible( { timeout: 60_000 } );
+		const body = await page.getByRole( 'textbox', { name: 'llms.txt' } ).inputValue();
+
+		const publish = page.getByLabel( 'Publish llms.txt at' );
+		await expect( publish ).not.toBeChecked();
+		await publish.check();
+		await expect( page.locator( '[data-perfllms-progress]' ) ).toBeVisible( { timeout: 30_000 } );
+		await expect( page.locator( '[data-perfllms-notice]' ) ).toContainText( 'Not checked since the last change.', { timeout: 90_000 } );
+		await expect( page.locator( '[data-perfllms-notice]' ) ).toHaveAttribute( 'data-perfllms-notice', 'amber' );
+
+		// The file is held until the build that the switch started ends.
+		await expect
+			.poll( async () => ( await request.get( '/llms.txt', { headers: { Cookie: '' } } ) ).status(), { timeout: 90_000, intervals: [ 3_000 ] } )
+			.toBe( 200 );
+		const live = await request.get( '/llms.txt', { headers: { Cookie: '' } } );
+		expect( live.headers()[ 'x-performant-llms' ] ).toBe( 'llms' );
+		expect( await live.text() ).toContain( body.split( '\n' )[ 0 ] );
+
+		await page.getByLabel( 'Publish llms.txt at' ).uncheck();
+		await expect
+			.poll( async () => ( await request.get( '/llms.txt', { headers: { Cookie: '' } } ) ).status(), { timeout: 60_000, intervals: [ 2_000 ] } )
+			.toBe( 404 );
+		wpCli( 'option delete perfllms_file' );
+	} );
 } );

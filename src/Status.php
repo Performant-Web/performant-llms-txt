@@ -44,6 +44,16 @@ final class Status {
 			);
 		}
 
+		$on = '1' === (string) get_option( 'perfllms_llms_on' );
+		if ( $on && '' === (string) get_option( 'permalink_structure' ) ) {
+			return self::line(
+				'red',
+				__( 'Permalinks are set to Plain, so WordPress never receives requests for llms.txt or .md addresses.', 'performant-llms-txt' ),
+				__( 'Settings → Permalinks: choose any structure other than Plain', 'performant-llms-txt' ),
+				'plain'
+			);
+		}
+
 		$build_error = (string) ( $state['build_error'] ?? '' );
 		if ( '' !== $build_error ) {
 			return self::build_failed_line( $build_error, ! empty( $record['held'] ) );
@@ -57,6 +67,28 @@ final class Status {
 				__( 'Lower “Links per section”, choose fewer post types, or raise the limit with the perfllms_max_links filter.', 'performant-llms-txt' ),
 				'cap'
 			);
+		}
+
+		if ( $on && null !== $record && 0 === (int) ( $record['total'] ?? 0 ) ) {
+			return self::line(
+				'amber',
+				__( 'llms.txt lists no page.', 'performant-llms-txt' ),
+				__( 'Choose post types on this tab, or publish a page.', 'performant-llms-txt' ),
+				'no_page'
+			);
+		}
+
+		if ( $on && 'unchecked' === LiveCheck::stored( 'llms' )['state'] ) {
+			return self::line(
+				'amber',
+				__( 'Not checked since the last change.', 'performant-llms-txt' ),
+				__( 'Check live files', 'performant-llms-txt' ),
+				'unchecked'
+			);
+		}
+
+		if ( $on ) {
+			return self::line( 'grey', __( 'llms.txt is on.', 'performant-llms-txt' ), '', 'on' );
 		}
 
 		return self::line(
