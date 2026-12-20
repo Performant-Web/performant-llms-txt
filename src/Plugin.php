@@ -28,6 +28,8 @@ final class Plugin {
 		}
 		self::$booted = true;
 
+		add_action( Core\JobRunner::HOOK, array( Core\JobRunner::class, 'run' ) );
+
 		/**
 		 * Fires once the plugin has booted.
 		 */
