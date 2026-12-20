@@ -36,4 +36,5 @@ require_once __DIR__ . '/src/Autoloader.php';
 Performant\LlmsTxt\Autoloader::register( __DIR__ . '/src' );
 
 add_action( 'plugins_loaded', array( Performant\LlmsTxt\Plugin::class, 'boot' ) );
+register_activation_hook( __FILE__, array( Performant\LlmsTxt\Lifecycle::class, 'activate' ) );
 register_deactivation_hook( __FILE__, array( Performant\LlmsTxt\Core\JobRunner::class, 'stop_all' ) );
