@@ -181,4 +181,37 @@ class JobRunnerTest extends WP_UnitTestCase {
 		JobRunner::stop_all();
 		$this->assertCount( 0, as_get_scheduled_actions( $query, 'ids' ) );
 	}
+
+	public function test_recurring_schedules_once_and_stop_all_removes_it() {
+		JobRunner::register_recurring( 'perfllms_test_tick', 900, '__return_true' );
+		JobRunner::schedule_recurring( 'perfllms_test_tick' );
+		JobRunner::schedule_recurring( 'perfllms_test_tick' );
+		$count = 0;
+		foreach ( _get_cron_array() as $events ) {
+			$count += isset( $events['perfllms_test_tick'] ) ? count( $events['perfllms_test_tick'] ) : 0;
+		}
+		$this->assertSame( 1, $count );
+		$this->assertTrue( JobRunner::is_recurring_scheduled( 'perfllms_test_tick' ) );
+		JobRunner::stop_all();
+		$this->assertFalse( JobRunner::is_recurring_scheduled( 'perfllms_test_tick' ) );
+	}
+
+	public function test_recurring_on_action_scheduler() {
+		if ( ! function_exists( 'as_schedule_recurring_action' ) ) {
+			$this->markTestSkipped( 'Action Scheduler is not loaded.' );
+		}
+		JobRunner::use_backend( 'action-scheduler' );
+		JobRunner::register_recurring( 'perfllms_test_tick', 900, '__return_true' );
+		JobRunner::schedule_recurring( 'perfllms_test_tick' );
+		$ids = as_get_scheduled_actions(
+			array(
+				'hook'   => 'perfllms_test_tick',
+				'group'  => JobRunner::GROUP,
+				'status' => 'pending',
+			),
+			'ids'
+		);
+		$this->assertNotEmpty( $ids );
+		JobRunner::stop_all();
+	}
 }

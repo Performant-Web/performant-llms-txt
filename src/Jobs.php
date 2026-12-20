@@ -19,6 +19,8 @@ use Performant\LlmsTxt\LlmsTxt\Store;
 final class Jobs {
 
 	public const BUILD       = 'build';
+	public const REFRESH     = 'perfllms_refresh';
+	private const INTERVAL   = 900;
 	private const BATCH      = 200;
 	private const TIME_LIMIT = 20;
 
@@ -34,6 +36,28 @@ final class Jobs {
 				'on_end'     => array( self::class, 'build_ended' ),
 			)
 		);
+		JobRunner::register_recurring( self::REFRESH, self::INTERVAL, array( self::class, 'refresh' ) );
+	}
+
+	/**
+	 * Keep the refresh scheduled while llms.txt or Markdown copies are on, and only then.
+	 */
+	public static function sync_refresh(): void {
+		if ( '1' === (string) get_option( 'perfllms_llms_on' ) || '1' === (string) get_option( 'perfllms_md_on' ) ) {
+			JobRunner::schedule_recurring( self::REFRESH );
+		} else {
+			JobRunner::unschedule_recurring( self::REFRESH );
+		}
+	}
+
+	/**
+	 * One refresh: build when the file is flagged out of date and nothing is running.
+	 * A failed or cancelled build leaves the flag set, so the next refresh retries it.
+	 */
+	public static function refresh(): void {
+		if ( Store::is_stale() && '1' === (string) get_option( 'perfllms_llms_on' ) ) {
+			self::start_build();
+		}
 	}
 
 	/**
