@@ -309,19 +309,39 @@ function perfllms_lab_site_folder( string $folder ): string {
  */
 function perfllms_lab_http( $pre, $args, $url ) {
 	$mode = (string) get_option( 'perfllms_lab_live' );
-	if ( '' === $mode || false !== $pre ) {
+	$copy = (string) get_option( 'perfllms_lab_live_md' );
+	if ( ( '' === $mode && '' === $copy ) || false !== $pre ) {
 		return $pre;
 	}
 	$home = wp_parse_url( home_url( '/' ) );
-	$want = trailingslashit( (string) ( $home['path'] ?? '/' ) ) . 'llms.txt';
 	$got  = wp_parse_url( $url );
-	if ( ( $got['host'] ?? '' ) !== $home['host'] || ( $got['path'] ?? '' ) !== $want ) {
+	$own  = ( $got['host'] ?? '' ) === $home['host'];
+	$path = (string) ( $got['path'] ?? '' );
+	if ( $own && '' !== $copy && '.md' === substr( $path, -3 ) ) {
+		return perfllms_lab_answer( $copy, 'md', "# Lab copy\n\nA short Markdown copy.\n" );
+	}
+	$want = trailingslashit( (string) ( $home['path'] ?? '/' ) ) . 'llms.txt';
+	if ( '' === $mode || ! $own || $path !== $want ) {
 		return new WP_Error( 'perfllms_lab_blocked', 'The lab does not let this request go out.' );
 	}
-	$answer = static function ( int $code, array $headers = array(), string $body = '' ): array {
+	$file = get_option( 'perfllms_file', array() );
+	return perfllms_lab_answer( $mode, 'llms', is_array( $file ) ? (string) ( $file['body'] ?? '' ) : '' );
+}
+
+/**
+ * Answers one request in a lab mode. `live` sends the expected header for the feature; the rest are the
+ * codes and errors of SPEC F6's lines 5 to 9.
+ *
+ * @param string $mode    The mode.
+ * @param string $feature llms or md: the header value a `live` answer carries.
+ * @param string $body    The body of a `live` answer.
+ * @return array|\WP_Error
+ */
+function perfllms_lab_answer( string $mode, string $feature, string $body ) {
+	$answer = static function ( int $code, array $headers = array(), string $text = '' ): array {
 		return array(
 			'headers'  => $headers,
-			'body'     => $body,
+			'body'     => $text,
 			'response' => array(
 				'code'    => $code,
 				'message' => '',
@@ -332,8 +352,7 @@ function perfllms_lab_http( $pre, $args, $url ) {
 	};
 	switch ( $mode ) {
 		case 'live':
-			$file = get_option( 'perfllms_file', array() );
-			return $answer( 200, array( 'x-performant-llms' => 'llms' ), is_array( $file ) ? (string) ( $file['body'] ?? '' ) : '' );
+			return $answer( 200, array( 'x-performant-llms' => $feature ), $body );
 		case 'no-header':
 			return $answer( 200 );
 		case 'redirect':
@@ -343,6 +362,19 @@ function perfllms_lab_http( $pre, $args, $url ) {
 		default:
 			return $answer( (int) $mode );
 	}
+}
+
+/**
+ * Sets the lab's copy answer (the `.md` addresses): a mode, or `off`. Same modes as perfllms_lab_live().
+ *
+ * @param string $mode live, no-header, 404, 403, 500, redirect, 401, 407, timeout, or off.
+ */
+function perfllms_lab_live_md( string $mode ): void {
+	if ( 'off' === $mode ) {
+		delete_option( 'perfllms_lab_live_md' );
+		return;
+	}
+	update_option( 'perfllms_lab_live_md', $mode, false );
 }
 
 /**
@@ -363,6 +395,7 @@ function perfllms_lab_live( string $mode ): void {
  */
 function perfllms_lab_live_off(): void {
 	delete_option( 'perfllms_lab_live' );
+	delete_option( 'perfllms_lab_live_md' );
 	delete_option( 'perfllms_lab_folder' );
 	$folder = perfllms_lab_folder_path();
 	foreach ( (array) glob( $folder . '*' ) as $file ) {
@@ -404,6 +437,7 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	WP_CLI::add_command( 'perfllms-lab reset', 'perfllms_lab_cli_reset' );
 	WP_CLI::add_command( 'perfllms-lab fail-build', 'perfllms_lab_cli_fail_build' );
 	WP_CLI::add_command( 'perfllms-lab live', static fn( array $a ) => perfllms_lab_live( (string) ( $a[0] ?? 'off' ) ) );
+	WP_CLI::add_command( 'perfllms-lab live-md', static fn( array $a ) => perfllms_lab_live_md( (string) ( $a[0] ?? 'off' ) ) );
 	WP_CLI::add_command( 'perfllms-lab file', static fn( array $a ) => perfllms_lab_file( (string) $a[0], 'on' === ( $a[1] ?? '' ) ) );
 }
 

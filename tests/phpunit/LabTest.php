@@ -185,6 +185,19 @@ class LabTest extends WP_UnitTestCase {
 		$wpdb->query( 'COMMIT' ); // phpcs:ignore WordPress.DB
 	}
 
+	public function test_the_copy_mode_answers_only_md_paths_of_this_site() {
+		perfllms_lab_live_md( 'live' );
+		$copy = wp_remote_get( home_url( '/lab-post-1.md' ) );
+		$this->assertSame( 'md', wp_remote_retrieve_header( $copy, 'x-performant-llms' ) );
+		$this->assertNotEmpty( wp_remote_retrieve_body( $copy ) );
+		$llms = wp_remote_get( home_url( '/llms.txt' ) );
+		$this->assertSame( 'perfllms_lab_blocked', $llms->get_error_code() );
+		$outside = wp_remote_get( 'https://elsewhere.example/lab-post-1.md' );
+		$this->assertSame( 'perfllms_lab_blocked', $outside->get_error_code() );
+		perfllms_lab_reset();
+		$this->assertFalse( get_option( 'perfllms_lab_live_md' ) );
+	}
+
 	public function test_a_mode_blocks_outside_requests_and_reset_clears_the_options() {
 		perfllms_lab_live( '404' );
 		perfllms_lab_file( 'llms.txt', true );
