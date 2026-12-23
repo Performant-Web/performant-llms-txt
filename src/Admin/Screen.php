@@ -14,6 +14,7 @@ use Performant\LlmsTxt\Lifecycle;
 use Performant\LlmsTxt\Listed;
 use Performant\LlmsTxt\LiveCheck;
 use Performant\LlmsTxt\Reads;
+use Performant\LlmsTxt\Router;
 use Performant\LlmsTxt\LlmsTxt\Store;
 use Performant\LlmsTxt\Status;
 
@@ -101,8 +102,9 @@ final class Screen {
 	 */
 	public static function tabs(): array {
 		return array(
-			'llms'  => __( 'llms.txt', 'performant-llms-txt' ),
-			'reads' => __( 'Reads', 'performant-llms-txt' ),
+			'llms'     => __( 'llms.txt', 'performant-llms-txt' ),
+			'markdown' => __( 'Markdown copies', 'performant-llms-txt' ),
+			'reads'    => __( 'Reads', 'performant-llms-txt' ),
 		);
 	}
 
@@ -130,6 +132,9 @@ final class Screen {
 			$view['left_out'] = self::left_out_rows();
 			$view['in_way']   = LiveCheck::file_in_way( 'llms.txt' );
 		}
+		if ( 'markdown' === $tab ) {
+			$view['markdown'] = self::markdown_data();
+		}
 		if ( 'reads' === $tab ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read-only period choice.
 			$view['days']   = 7 === absint( $_GET['days'] ?? 30 ) ? 7 : 30;
@@ -137,6 +142,22 @@ final class Screen {
 			$view['copies'] = Reads::top_copies( $view['days'] );
 		}
 		require __DIR__ . '/views/screen.php';
+	}
+
+	/**
+	 * What the Markdown copies tab shows: the switch, the example copy address and the copies' state.
+	 *
+	 * @return array{on:bool,plain:bool,example:string,live:array<string,mixed>}
+	 */
+	public static function markdown_data(): array {
+		$on     = '1' === (string) get_option( 'perfllms_md_on' );
+		$newest = Listed::newest();
+		return array(
+			'on'      => $on,
+			'plain'   => '' === (string) get_option( 'permalink_structure' ),
+			'example' => $newest ? Router::copy_url( $newest ) : '',
+			'live'    => $on ? LiveCheck::states()['md'] : array(),
+		);
 	}
 
 	/**

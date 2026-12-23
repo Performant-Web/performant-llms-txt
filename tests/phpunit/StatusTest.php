@@ -23,6 +23,7 @@ class StatusTest extends WP_UnitTestCase {
 		delete_option( Store::OPTION );
 		delete_option( State::OPTION );
 		delete_option( 'perfllms_llms_on' );
+		delete_option( 'perfllms_md_on' );
 		remove_all_filters( 'perfllms_max_links' );
 	}
 

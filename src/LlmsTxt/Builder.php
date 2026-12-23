@@ -9,6 +9,7 @@ namespace Performant\LlmsTxt\LlmsTxt;
 
 use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Listed;
+use Performant\LlmsTxt\Router;
 use Performant\LlmsTxt\SeoPlugins;
 use WP_Post;
 
@@ -38,6 +39,7 @@ final class Builder {
 			'summary'     => $summary,
 			'types'       => self::ordered_types(),
 			'per_section' => (int) Settings::value( 'per_section' ),
+			'copies'      => '1' === (string) get_option( 'perfllms_md_on' ),
 			'cap'         => max( 1, (int) apply_filters( 'perfllms_max_links', 2000 ) ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
 			'blocks'      => array(),
 			'counts'      => array(),
@@ -99,7 +101,7 @@ final class Builder {
 			'types'  => $state['counts'],
 			'total'  => (int) $state['total'],
 			'capped' => (bool) $state['capped'],
-			'copies' => false,
+			'copies' => ! empty( $state['copies'] ),
 		);
 	}
 
@@ -130,7 +132,7 @@ final class Builder {
 			if ( self::full( $state ) ) {
 				return self::stop( $state );
 			}
-			$line = self::entry( $post );
+			$line = self::entry( $post, ! empty( $state['copies'] ) );
 			if ( null !== $line ) {
 				$state['lines'][] = $line;
 				++$state['total'];
@@ -207,10 +209,11 @@ final class Builder {
 	/**
 	 * One entry line, or null when a filter dropped it.
 	 *
-	 * @param WP_Post $post The post.
+	 * @param WP_Post $post   The post.
+	 * @param bool    $copies Whether entries link to the Markdown copies (F4).
 	 */
-	private static function entry( WP_Post $post ): ?string {
-		$url   = (string) get_permalink( $post );
+	private static function entry( WP_Post $post, bool $copies ): ?string {
+		$url   = $copies ? Router::copy_url( $post ) : (string) get_permalink( $post );
 		$title = self::line( $post->post_title );
 		if ( '' === $title ) {
 			$title = (string) wp_parse_url( $url, PHP_URL_PATH );

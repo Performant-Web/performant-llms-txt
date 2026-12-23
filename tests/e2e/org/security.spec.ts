@@ -15,6 +15,7 @@ const REST: string[] = [
 	'/performant-llms/v1/left-out',
 	'/performant-llms/v1/left-out/(?P<id>\\d+)',
 	'/performant-llms/v1/llms',
+	'/performant-llms/v1/markdown',
 	'/performant-llms/v1/settings',
 	'/performant-llms/v1/status',
 ];
@@ -36,6 +37,7 @@ test.describe( 'Org pain suite: our entry points', () => {
 		[ 'POST', 'build/cancel', {} ],
 		[ 'GET', 'status', {} ],
 		[ 'POST', 'llms', { per_section: 7 } ],
+		[ 'POST', 'markdown', { on: true } ],
 		[ 'POST', 'left-out', { page: '1' } ],
 		[ 'DELETE', 'left-out/1', {} ],
 		[ 'POST', 'settings', { keep_data: true } ],

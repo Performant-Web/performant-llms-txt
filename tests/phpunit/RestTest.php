@@ -30,7 +30,7 @@ class RestTest extends WP_UnitTestCase {
 		parent::set_up();
 		JobRunner::use_backend( 'wp-cron' );
 		Jobs::register();
-		foreach ( array( 'perfllms_settings', 'perfllms_file', 'perfllms_state', 'perfllms_events', 'perfllms_job_build', 'perfllms_llms_on' ) as $option ) {
+		foreach ( array( 'perfllms_settings', 'perfllms_file', 'perfllms_state', 'perfllms_events', 'perfllms_job_build', 'perfllms_llms_on', 'perfllms_md_on' ) as $option ) {
 			delete_option( $option );
 		}
 		$this->set_permalink_structure( '/%postname%/' );
@@ -81,6 +81,7 @@ class RestTest extends WP_UnitTestCase {
 			'check'    => array( 'POST', '/check', array() ),
 			'status'   => array( 'GET', '/status', array() ),
 			'llms'     => array( 'POST', '/llms', array( 'per_section' => 5 ) ),
+			'markdown' => array( 'POST', '/markdown', array( 'on' => true ) ),
 			'left-out' => array( 'POST', '/left-out', array( 'page' => '1' ) ),
 			'put-back' => array( 'DELETE', '/left-out/1', array() ),
 			'settings' => array( 'POST', '/settings', array( 'keep_data' => true ) ),
@@ -100,6 +101,7 @@ class RestTest extends WP_UnitTestCase {
 		$response = $this->call( $method, $route, $params );
 		$this->assertSame( 401, $response->get_status() );
 		$this->assertFalse( get_option( 'perfllms_settings' ) );
+		$this->assertFalse( get_option( 'perfllms_md_on' ) );
 		$this->assertFalse( Jobs::build_status()['running'] );
 	}
 
@@ -116,6 +118,7 @@ class RestTest extends WP_UnitTestCase {
 		$response = $this->call( $method, $route, $params );
 		$this->assertSame( 403, $response->get_status() );
 		$this->assertFalse( get_option( 'perfllms_settings' ) );
+		$this->assertFalse( get_option( 'perfllms_md_on' ) );
 		$this->assertFalse( Jobs::build_status()['running'] );
 	}
 
