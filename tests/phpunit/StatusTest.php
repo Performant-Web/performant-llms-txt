@@ -242,4 +242,57 @@ class StatusTest extends WP_UnitTestCase {
 		$this->live_as( 'unchecked' );
 		$this->assertSame( 'Not checked since the last change.', Status::header()['text'] );
 	}
+
+	private function bots_only( string $state, array $blocked = array( 'gptbot' ) ): void {
+		delete_option( 'perfllms_llms_on' );
+		delete_option( 'perfllms_md_on' );
+		\Performant\LlmsTxt\Core\Settings::update( array( 'blocked' => $blocked ) );
+		State::update(
+			array(
+				'live' => array(
+					'robots' => array(
+						'state'  => $state,
+						'detail' => '',
+						'time'   => 1700000000,
+					),
+				),
+			)
+		);
+	}
+
+	public function test_bot_rules_not_live_are_amber_with_their_fix() {
+		foreach ( array( 'failed', 'not_root', 'file', 'missing' ) as $state ) {
+			$this->bots_only( $state );
+			$line = Status::header();
+			$this->assertSame( 'amber', $line['colour'], $state );
+			$this->assertSame( 'The AI bot rules is not live: ' . LiveCheck::label( $state ) . '.', $line['text'] );
+			$this->assertStringContainsString( LiveCheck::states()['robots']['fix'], $line['fix'] );
+			$this->assertSame( 'failed' !== $state, str_ends_with( $line['fix'], 'See the AI bots tab.' ), $state );
+		}
+	}
+
+	public function test_llms_not_live_wins_over_bot_rules() {
+		$this->bots_only( 'missing' );
+		$this->live_as( 'not_found' );
+		$this->assertStringStartsWith( 'llms.txt is not live', Status::header()['text'] );
+	}
+
+	public function test_unchecked_bot_rules_are_amber() {
+		$this->bots_only( 'unchecked' );
+		$this->assertSame( 'Not checked since the last change.', Status::header()['text'] );
+		$this->assertSame( 'amber', Status::header()['colour'] );
+	}
+
+	public function test_live_bot_rules_are_green_with_the_count() {
+		$this->bots_only( 'live', array( 'gptbot', 'claudebot' ) );
+		$this->assertSame( 'green', Status::header()['colour'] );
+		$this->assertStringContainsString( '2 AI bots are asked to stay away.', Status::header()['text'] );
+		$this->bots_only( 'live' );
+		$this->assertStringContainsString( '1 AI bot is asked to stay away.', Status::header()['text'] );
+	}
+
+	public function test_no_bot_sentence_when_nothing_is_ticked() {
+		$this->bots_only( 'live', array() );
+		$this->assertStringNotContainsString( 'stay away', Status::header()['text'] );
+	}
 }

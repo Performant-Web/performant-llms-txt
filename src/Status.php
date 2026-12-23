@@ -9,6 +9,7 @@ namespace Performant\LlmsTxt;
 
 use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\LlmsTxt\Store;
+use Performant\LlmsTxt\Robots\Rules;
 
 /**
  * Chooses the one line the admin screen shows above its tabs. Milestone 1 lines only.
@@ -60,32 +61,41 @@ final class Status {
 			return self::build_failed_line( $build_error, ! empty( $record['held'] ) );
 		}
 
-		$live = array(
-			'llms' => $on ? LiveCheck::stored( 'llms' ) : self::off(),
-			'md'   => $md_on ? LiveCheck::states()['md'] : self::off(),
+		$states = LiveCheck::states();
+		$bots   = count( Rules::keys() );
+		$live   = array(
+			'llms'   => $on ? LiveCheck::stored( 'llms' ) : self::off(),
+			'md'     => $md_on ? $states['md'] : self::off(),
+			'robots' => $bots ? $states['robots'] : self::off(),
 		);
-		return self::live_line( $live, $record ) ?? self::quiet_line( $on, $md_on, $live, $record );
+		return self::live_line( $live, $record ) ?? self::quiet_line( $on, $md_on, $bots, $live, $record );
 	}
 
 	/**
 	 * The amber lines from not live to unchecked, in SPEC F8's order, or null when none applies.
 	 *
-	 * @param array<string,array<string,mixed>> $live   The llms and md states ('' when off).
+	 * @param array<string,array<string,mixed>> $live   The llms, md and robots states ('' when off).
 	 * @param array<string,mixed>|null          $record The stored file.
 	 * @return array{colour:string,text:string,fix:string,guide:string}|null
 	 */
 	private static function live_line( array $live, ?array $record ): ?array {
 		$names = array(
-			'llms' => __( 'llms.txt', 'performant-llms-txt' ),
-			'md'   => __( 'Markdown copies', 'performant-llms-txt' ),
+			'llms'   => __( 'llms.txt', 'performant-llms-txt' ),
+			'md'     => __( 'Markdown copies', 'performant-llms-txt' ),
+			'robots' => __( 'The AI bot rules', 'performant-llms-txt' ),
 		);
 		foreach ( $live as $feature => $one ) {
-			if ( in_array( $one['state'], array( 'file', 'other', 'not_found', 'failed' ), true ) ) {
+			if ( in_array( $one['state'], array( 'file', 'other', 'not_found', 'failed', 'not_root', 'missing' ), true ) ) {
+				$fix = LiveCheck::fix( $feature, $one['state'], (string) $one['detail'] );
+				if ( 'robots' === $feature && in_array( $one['state'], array( 'not_root', 'file', 'missing' ), true ) ) {
+					// The block itself is on the AI bots tab; the header stays one line.
+					$fix = trim( $fix . ' ' . __( 'See the AI bots tab.', 'performant-llms-txt' ) );
+				}
 				return self::line(
 					'amber',
-					/* translators: 1: the feature, llms.txt or Markdown copies, 2: the state as shown, e.g. Not reachable. */
+					/* translators: 1: the feature, llms.txt, Markdown copies or The AI bot rules, 2: the state as shown, e.g. Not reachable. */
 					sprintf( __( '%1$s is not live: %2$s.', 'performant-llms-txt' ), $names[ $feature ], LiveCheck::label( $one['state'] ) ),
-					LiveCheck::fix( $feature, $one['state'], (string) $one['detail'] ),
+					$fix,
 					'not_live'
 				);
 			}
@@ -119,7 +129,7 @@ final class Status {
 			);
 		}
 
-		if ( 'unchecked' === $live['llms']['state'] || 'unchecked' === $live['md']['state'] ) {
+		if ( in_array( 'unchecked', array_column( $live, 'state' ), true ) ) {
 			return self::line(
 				'amber',
 				__( 'Not checked since the last change.', 'performant-llms-txt' ),
@@ -135,14 +145,16 @@ final class Status {
 	 *
 	 * @param bool                              $on     Whether llms.txt is on.
 	 * @param bool                              $md_on  Whether Markdown copies are on.
-	 * @param array<string,array<string,mixed>> $live   The llms and md states ('' when off).
+	 * @param int                               $bots   How many AI bots are asked to stay away.
+	 * @param array<string,array<string,mixed>> $live   The llms, md and robots states ('' when off).
 	 * @param array<string,mixed>|null          $record The stored file.
 	 * @return array{colour:string,text:string,fix:string,guide:string}
 	 */
-	private static function quiet_line( bool $on, bool $md_on, array $live, ?array $record ): array {
+	private static function quiet_line( bool $on, bool $md_on, int $bots, array $live, ?array $record ): array {
 		$llms_live = ! $on || 'live' === $live['llms']['state'];
 		$md_live   = ! $md_on || 'live' === $live['md']['state'];
-		if ( ( $on || $md_on ) && $llms_live && $md_live ) {
+		$bots_live = ! $bots || 'live' === $live['robots']['state'];
+		if ( ( $on || $md_on || $bots ) && $llms_live && $md_live && $bots_live ) {
 			$sentences = array();
 			if ( $on ) {
 				$total       = (int) ( $record['total'] ?? 0 );
@@ -156,10 +168,17 @@ final class Status {
 			if ( $md_on ) {
 				$sentences[] = __( 'Markdown copies are live.', 'performant-llms-txt' );
 			}
+			if ( $bots ) {
+				$sentences[] = sprintf(
+					/* translators: %s: number of bots. */
+					_n( '%s AI bot is asked to stay away.', '%s AI bots are asked to stay away.', $bots, 'performant-llms-txt' ),
+					number_format_i18n( $bots )
+				);
+			}
 			return self::line( 'green', implode( ' ', $sentences ), '', 'live' );
 		}
 
-		if ( $on || $md_on ) {
+		if ( $on || $md_on || $bots ) {
 			return self::line( 'grey', __( 'llms.txt is on.', 'performant-llms-txt' ), '', 'on' );
 		}
 

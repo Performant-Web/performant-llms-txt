@@ -140,6 +140,7 @@ final class Screen {
 		if ( 'bots' === $tab ) {
 			$view['blocked'] = array_map( 'strval', (array) Settings::value( 'blocked' ) );
 			$view['groups']  = Bots::groups();
+			$view['robots']  = LiveCheck::states()['robots'];
 		}
 		if ( 'reads' === $tab ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read-only period choice.
