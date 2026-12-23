@@ -7,6 +7,7 @@
 
 namespace Performant\LlmsTxt\Core;
 
+use Performant\LlmsTxt\Bots;
 use WP_Error;
 
 /**
@@ -45,7 +46,7 @@ final class Settings {
 		$settings = self::defaults();
 		foreach ( $settings as $key => $default ) {
 			if ( array_key_exists( $key, $stored ) ) {
-				$clean = self::validate( $key, $stored[ $key ] );
+				$clean = self::validate( $key, self::readable( $key, $stored[ $key ] ) );
 				if ( ! is_wp_error( $clean ) ) {
 					$settings[ $key ] = $clean;
 				}
@@ -81,6 +82,20 @@ final class Settings {
 		}
 		update_option( self::OPTION, wp_json_encode( $settings ), false );
 		return $settings;
+	}
+
+	/**
+	 * A stored bot key that a plugin update took off the list is ignored, not a reason to lose the others.
+	 *
+	 * @param string $key Setting key.
+	 * @param mixed  $raw Stored value.
+	 * @return mixed
+	 */
+	private static function readable( string $key, $raw ) {
+		if ( 'blocked' === $key && is_array( $raw ) ) {
+			return array_values( array_intersect( $raw, Bots::keys() ) );
+		}
+		return $raw;
 	}
 
 	/**
@@ -123,10 +138,7 @@ final class Settings {
 			case 'left_out':
 				return self::validate_left_out( $raw );
 			case 'blocked':
-				if ( is_array( $raw ) && array_filter( $raw, 'is_string' ) === $raw ) {
-					return array_values( array_unique( $raw ) );
-				}
-				return self::invalid( __( 'The blocked list must be a list of bot keys.', 'performant-llms-txt' ) );
+				return self::validate_blocked( $raw );
 			case 'keep_data':
 				if ( is_bool( $raw ) ) {
 					return $raw;
@@ -154,6 +166,24 @@ final class Settings {
 			}
 		}
 		return array_values( array_unique( $raw ) );
+	}
+
+	/**
+	 * Keys of the bot list, duplicates removed, in the list's order.
+	 *
+	 * @param mixed $raw Value to check.
+	 * @return string[]|WP_Error
+	 */
+	private static function validate_blocked( $raw ) {
+		if ( ! is_array( $raw ) || array_filter( $raw, 'is_string' ) !== $raw ) {
+			return self::invalid( __( 'The blocked list must be a list of bot keys.', 'performant-llms-txt' ) );
+		}
+		$unknown = array_diff( $raw, Bots::keys() );
+		if ( $unknown ) {
+			/* translators: %s: a bot key. */
+			return new WP_Error( 'perfllms_unknown_bot', sprintf( __( 'This bot is not on the list: %s.', 'performant-llms-txt' ), reset( $unknown ) ), array( 'status' => 400 ) );
+		}
+		return array_values( array_intersect( Bots::keys(), $raw ) );
 	}
 
 	/**

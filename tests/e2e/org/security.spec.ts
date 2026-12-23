@@ -9,6 +9,7 @@ import { setPluginStatus } from '../utils/main-flow';
 // or wrong one. tests/e2e/fixtures/security-probe.php lists our hooks and routes, and gives a user's
 // own nonce for an action (`nonce_for`).
 const REST: string[] = [
+	'/performant-llms/v1/bots',
 	'/performant-llms/v1/build',
 	'/performant-llms/v1/build/cancel',
 	'/performant-llms/v1/check',
@@ -41,6 +42,7 @@ test.describe( 'Org pain suite: our entry points', () => {
 		[ 'POST', 'left-out', { page: '1' } ],
 		[ 'DELETE', 'left-out/1', {} ],
 		[ 'POST', 'settings', { keep_data: true } ],
+		[ 'POST', 'bots', { blocked: [ 'gptbot' ] } ],
 	];
 
 	test( 'refuse a logged-out visitor, and the administrator without a valid nonce', async ( { playwright, baseURL } ) => {

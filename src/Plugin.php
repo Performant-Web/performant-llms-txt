@@ -32,6 +32,7 @@ final class Plugin {
 		Jobs::register();
 		Changes::register();
 		Router::init();
+		Robots\Rules::register();
 		add_action( 'rest_api_init', array( Rest::class, 'register' ) );
 		if ( is_admin() ) {
 			Admin\Screen::register();

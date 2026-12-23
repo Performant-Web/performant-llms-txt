@@ -85,6 +85,7 @@ class RestTest extends WP_UnitTestCase {
 			'left-out' => array( 'POST', '/left-out', array( 'page' => '1' ) ),
 			'put-back' => array( 'DELETE', '/left-out/1', array() ),
 			'settings' => array( 'POST', '/settings', array( 'keep_data' => true ) ),
+			'bots'     => array( 'POST', '/bots', array( 'blocked' => array( 'gptbot' ) ) ),
 		);
 	}
 
@@ -369,5 +370,34 @@ class RestTest extends WP_UnitTestCase {
 		$this->store_live( 'live' );
 		$this->call( 'POST', '/llms', array( 'on' => true ) );
 		$this->assertSame( 'unchecked', LiveCheck::stored( 'llms' )['state'] );
+	}
+
+	public function test_bots_unknown_key_is_400_and_nothing_is_stored() {
+		Settings::update( array( 'blocked' => array( 'claudebot' ) ) );
+		$response = $this->call( 'POST', '/bots', array( 'blocked' => array( 'gptbot', 'googlebot' ) ) );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'perfllms_unknown_bot', $response->get_data()['code'] );
+		$this->assertSame( 'This bot is not on the list: googlebot.', $response->get_data()['message'] );
+		$this->assertSame( array( 'claudebot' ), Settings::value( 'blocked' ) );
+	}
+
+	public function test_bots_stores_the_keys_in_table_order_and_marks_robots_unchecked() {
+		$response = $this->call( 'POST', '/bots', array( 'blocked' => array( 'claudebot', 'gptbot', 'gptbot' ) ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'blocked' => array( 'gptbot', 'claudebot' ) ), $response->get_data() );
+		$this->assertSame( array( 'gptbot', 'claudebot' ), Settings::value( 'blocked' ) );
+		$this->assertSame( 'unchecked', LiveCheck::stored( 'robots' )['state'] );
+		$this->assertFalse( Jobs::build_status()['running'] );
+	}
+
+	public function test_bots_without_a_change_leaves_the_robots_state() {
+		Settings::update( array( 'blocked' => array( 'gptbot' ) ) );
+		$response = $this->call( 'POST', '/bots', array( 'blocked' => array( 'gptbot' ) ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNull( State::value( 'live' ) );
+	}
+
+	public function test_bots_requires_the_list() {
+		$this->assertSame( 400, $this->call( 'POST', '/bots', array( 'x' => 1 ) )->get_status() );
 	}
 }
