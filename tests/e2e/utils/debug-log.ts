@@ -84,6 +84,15 @@ export function runDueCron(): void {
 	testsCli( 'wp cron event run --due-now' );
 }
 
+/**
+ * Run the plugin's pending job batches, as the queue runner would. Action Scheduler starts its async runner
+ * at most once a minute and only from admin requests, so a build the spec starts otherwise waits for the
+ * next WP-Cron tick (up to a minute each); this makes the wait the build's own.
+ */
+export function runJobQueue(): void {
+	testsCli( 'wp action-scheduler run --group=performant-llms-txt || true' );
+}
+
 /** Each autoloaded option's size in bytes (name and value), keyed by name. */
 export function autoloadedOptions(): Record< string, number > {
 	return JSON.parse(
