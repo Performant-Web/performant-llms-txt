@@ -17,6 +17,7 @@ Performant LLMs.txt is in development and not yet released.
 
 = 0.1.0 =
 * In development.
+* Fix: a build no longer stays "running" when a batch dies or two runners meet; a dispatch is always queued.
 * New: Settings → LLMs.txt shows the status, builds a preview of llms.txt and rebuilds it.
 * New: when llms.txt is on, it is answered at your home address from the stored file, with 304 and HEAD support.
 * New: when Markdown copies are on, every listed page also answers at its address ending in .md, made as a logged-out visitor sees it.

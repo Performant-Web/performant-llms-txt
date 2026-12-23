@@ -156,6 +156,44 @@ class JobRunnerTest extends WP_UnitTestCase {
 		$this->assertNotNull( $this->deadline );
 	}
 
+	public function test_second_runner_leaves_one_dispatch_that_finishes_the_job() {
+		$this->register( $this->counting() );
+		JobRunner::start( 't' );
+		wp_clear_scheduled_hook( 'perfllms_job', array( 't' ) ); // The first runner took the dispatch.
+		$job         = get_option( 'perfllms_job_t' );
+		$job['lock'] = time() - 5;
+		update_option( 'perfllms_job_t', $job, false );
+
+		JobRunner::run( 't' );
+		JobRunner::run( 't' );
+		$this->assertNull( $this->deadline );
+		$this->assertNotFalse( wp_next_scheduled( 'perfllms_job', array( 't' ) ), 'A running job keeps a dispatch.' );
+		$this->assertCount( 1, _get_cron_array() ? array_filter( _get_cron_array(), fn( $e ) => isset( $e['perfllms_job'] ) ) : array() );
+
+		$job['lock'] = time() - 200; // The lock goes stale.
+		update_option( 'perfllms_job_t', $job, false );
+		for ( $i = 0; $i < 3; $i++ ) {
+			JobRunner::run( 't' );
+		}
+		$this->assertSame( 'done', JobRunner::status( 't' )['result'] );
+	}
+
+	public function test_a_batch_holds_a_dispatch_in_case_it_dies() {
+		$pending = null;
+		$this->register(
+			function () use ( &$pending ) {
+				$pending = wp_next_scheduled( 'perfllms_job', array( 't' ) );
+				return array( 'done' => false );
+			}
+		);
+		JobRunner::start( 't' );
+		wp_clear_scheduled_hook( 'perfllms_job', array( 't' ) ); // The runner took the dispatch.
+		JobRunner::run( 't' );
+		$this->assertNotNull( $pending, 'A dispatch is pending while the batch works.' );
+		$this->assertNotFalse( $pending );
+		$this->assertGreaterThan( time() + 60, $pending, 'It waits for the lock to go stale.' );
+	}
+
 	public function test_stop_all() {
 		$this->register( $this->counting() );
 		JobRunner::start( 't' );

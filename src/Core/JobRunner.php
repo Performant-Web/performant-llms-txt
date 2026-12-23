@@ -228,10 +228,14 @@ final class JobRunner {
 			return;
 		}
 		if ( self::lock_is_fresh( $name, $job ) ) {
-			return; // Another batch is working.
+			// Another batch is working: keep one dispatch queued for when its lock goes stale.
+			self::ensure_dispatch( $name, $job['lock'] + self::lock_window( $name ) + 1 );
+			return;
 		}
 		$job['lock'] = time();
 		self::save( $name, $job );
+		// A watchdog: if this batch dies, this dispatch picks the job up once the lock is stale.
+		self::ensure_dispatch( $name, $job['lock'] + self::lock_window( $name ) + 1 );
 
 		try {
 			$out = call_user_func( self::$jobs[ $name ]['callback'], $job['state'], microtime( true ) + self::$jobs[ $name ]['time_limit'] );
@@ -251,6 +255,7 @@ final class JobRunner {
 			self::end( $name, $job, 'done', '' );
 		} else {
 			self::save( $name, $job );
+			self::unschedule( $name );
 			self::dispatch( $name );
 		}
 	}
@@ -301,14 +306,47 @@ final class JobRunner {
 	 * Queue the next batch.
 	 *
 	 * @param string $name Job name.
+	 * @param int    $at   Unix time to run it; 0 or past means now.
 	 */
-	private static function dispatch( string $name ): void {
+	private static function dispatch( string $name, int $at = 0 ): void {
+		if ( self::use_action_scheduler() ) {
+			if ( $at > time() ) {
+				// @phpstan-ignore-next-line Action Scheduler is optional.
+				as_schedule_single_action( $at, self::HOOK, array( $name ), self::GROUP );
+			} else {
+				// @phpstan-ignore-next-line Action Scheduler is optional.
+				as_enqueue_async_action( self::HOOK, array( $name ), self::GROUP );
+			}
+		} else {
+			wp_schedule_single_event( max( time(), $at ), self::HOOK, array( $name ) );
+		}
+	}
+
+	/**
+	 * Queue a dispatch unless one is already pending (a running job always has one, or a batch working).
+	 *
+	 * @param string $name Job name.
+	 * @param int    $at   Unix time to run it.
+	 */
+	private static function ensure_dispatch( string $name, int $at ): void {
 		if ( self::use_action_scheduler() ) {
 			// @phpstan-ignore-next-line Action Scheduler is optional.
-			as_enqueue_async_action( self::HOOK, array( $name ), self::GROUP );
+			$pending = as_has_scheduled_action( self::HOOK, array( $name ), self::GROUP );
 		} else {
-			wp_schedule_single_event( time(), self::HOOK, array( $name ) );
+			$pending = false !== wp_next_scheduled( self::HOOK, array( $name ) );
 		}
+		if ( ! $pending ) {
+			self::dispatch( $name, $at );
+		}
+	}
+
+	/**
+	 * Seconds a batch's lock counts as fresh.
+	 *
+	 * @param string $name Job name.
+	 */
+	private static function lock_window( string $name ): int {
+		return ( self::$jobs[ $name ]['time_limit'] ?? 20 ) + 60;
 	}
 
 	/**
@@ -340,7 +378,7 @@ final class JobRunner {
 	 * @param array<string,mixed> $job  The job record.
 	 */
 	private static function lock_is_fresh( string $name, array $job ): bool {
-		return $job['lock'] > 0 && ( time() - $job['lock'] ) < ( self::$jobs[ $name ]['time_limit'] ?? 20 ) + 60;
+		return $job['lock'] > 0 && ( time() - $job['lock'] ) < self::lock_window( $name );
 	}
 
 	/**
