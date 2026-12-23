@@ -23,6 +23,7 @@ Performant LLMs.txt is in development and not yet released.
 * New: reads of llms.txt and the copies by listed AI bots are counted (a time, the bot and what was read; no IP address or user agent).
 * New: the llms.txt tab sets the summary, post types and links per section, and leaves pages out of the file.
 * New: the AI bots tab has one tick per listed AI bot, in three groups, with what each operator says and a link to its page. Ticked bots are asked to stay away in robots.txt; it is a request, not a lock.
+* New: `wp performant-llms` has status, build, check, explain, reads and cleanup --network, with exit codes for scripts.
 * New: the Reads tab shows which listed AI bots read llms.txt and the copies in the last 7 or 30 days.
 * New: pages that Yoast SEO or Rank Math mark noindex are left out, and their descriptions are used in llms.txt (a plain % sign in a description is kept).
 * New: a switch on the llms.txt tab publishes the file after a fresh build; switching it off keeps the file and stops answering.

@@ -41,6 +41,10 @@ final class Plugin {
 		add_action( 'wp_initialize_site', array( Lifecycle::class, 'initialize_site' ), 200 );
 		add_action( 'wp_uninitialize_site', array( Lifecycle::class, 'uninitialize_site' ) );
 
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			\WP_CLI::add_command( 'performant-llms', Cli::class );
+		}
+
 		/**
 		 * Fires once the plugin has booted.
 		 */
