@@ -199,6 +199,30 @@
 		}
 	} );
 
+	const copy = document.querySelector( '[data-perfllms-copy]' );
+	if ( copy ) {
+		const { __ } = window.wp.i18n;
+		const area = document.getElementById( 'perfllms-diagnostics-text' );
+		const said = copy.parentNode.querySelector( '.perfllms-copied' );
+		copy.hidden = false;
+		copy.addEventListener( 'click', function () {
+			const fallback = function () {
+				area.select();
+				said.textContent = __(
+					'Press Ctrl+C (or Cmd+C) to copy.',
+					'performant-llms-txt'
+				);
+			};
+			if ( ! navigator.clipboard || ! navigator.clipboard.writeText ) {
+				fallback();
+				return;
+			}
+			navigator.clipboard.writeText( area.value ).then( function () {
+				said.textContent = __( 'Copied.', 'performant-llms-txt' );
+			}, fallback );
+		} );
+	}
+
 	const running = document.querySelector( '[data-perfllms-running]' );
 	if ( running ) {
 		const line = running.querySelector( '[data-perfllms-progress]' );

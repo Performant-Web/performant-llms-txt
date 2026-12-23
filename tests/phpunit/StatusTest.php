@@ -7,6 +7,7 @@
 
 namespace Performant\LlmsTxt\Tests;
 
+use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\LiveCheck;
 use Performant\LlmsTxt\LlmsTxt\Store;
@@ -294,5 +295,85 @@ class StatusTest extends WP_UnitTestCase {
 	public function test_no_bot_sentence_when_nothing_is_ticked() {
 		$this->bots_only( 'live', array() );
 		$this->assertStringNotContainsString( 'stay away', Status::header()['text'] );
+	}
+
+	public function test_header_has_a_key() {
+		$this->assertSame( 'nothing', Status::header()['key'] );
+		State::update( array( 'build_error' => 'boom' ) );
+		$this->assertSame( 'build_failed', Status::header()['key'] );
+	}
+
+	public function test_diagnostics_on_a_fresh_site() {
+		$d = Status::diagnostics();
+		$this->assertSame( 'off', $d['llms.txt'] );
+		$this->assertSame( 'off, never', $d['Live llms'] );
+		$this->assertSame( 'no file built', $d['File'] );
+		$this->assertSame( 'none', $d['Ticked bots'] );
+		$this->assertSame( '0', $d['Left-out pages'] );
+		$this->assertSame( 'no', $d['Summary set'] );
+		$this->assertSame( 'grey nothing', $d['Status'] );
+	}
+
+	public function test_diagnostics_with_a_built_file_and_settings_holds_no_private_text() {
+		$dir = trailingslashit( get_temp_dir() ) . 'perfllms-diag-' . wp_generate_password( 6, false );
+		wp_mkdir_p( $dir );
+		file_put_contents( $dir . '/llms.txt', 'x' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		add_filter( 'perfllms_site_folder', static fn() => $dir );
+		$title = self::factory()->post->create( array( 'post_title' => 'Secret Title Zebra' ) );
+		update_option( 'perfllms_llms_on', '1' );
+		update_option(
+			Store::OPTION,
+			array(
+				'body'   => "# A\n",
+				'built'  => 1700000000,
+				'total'  => 7,
+				'capped' => false,
+			)
+		);
+		Settings::update(
+			array(
+				'blocked'  => array( 'gptbot', 'claudebot' ),
+				'summary'  => 'Hidden summary words',
+				'left_out' => array( $title, $title + 1 ),
+			)
+		);
+		$d = Status::diagnostics();
+		$this->assertSame( '7', $d['File entries'] );
+		$this->assertSame( '2023-11-14T22:13:20Z', $d['File built UTC'] );
+		$this->assertSame( 'no', $d['File cap reached'] );
+		$this->assertSame( 'gptbot, claudebot', $d['Ticked bots'] );
+		$this->assertSame( 'yes', $d['Summary set'] );
+		$this->assertSame( 'yes', $d['llms.txt in site folder'] );
+		$this->assertSame( 'no', $d['robots.txt in site folder'] );
+		$block = Status::diagnostics_text();
+		$this->assertStringNotContainsString( 'Zebra', $block );
+		$this->assertStringNotContainsString( $dir, $block );
+		$this->assertStringNotContainsString( 'Hidden summary', $block );
+		wp_delete_file( $dir . '/llms.txt' );
+		$this->assertTrue( rmdir( $dir ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	}
+
+	public function test_a_table_error_shows_and_makes_no_count_query() {
+		State::update( array( 'table_error' => 'Table is full' ) );
+		$seen = array();
+		add_filter(
+			'query',
+			static function ( $sql ) use ( &$seen ) {
+				$seen[] = $sql;
+				return $sql;
+			}
+		);
+		$this->assertSame( 'table missing: Table is full', Status::diagnostics()['Read rows'] );
+		foreach ( $seen as $sql ) {
+			$this->assertStringNotContainsString( 'COUNT(*)', $sql );
+		}
+	}
+
+	public function test_debug_information_adds_our_section_only() {
+		$info = Status::debug_information( array( 'wp-core' => array( 'label' => 'WordPress' ) ) );
+		$this->assertSame( array( 'wp-core', 'performant-llms-txt' ), array_keys( $info ) );
+		$this->assertSame( 'WordPress', $info['wp-core']['label'] );
+		$this->assertSame( 'Performant LLMs.txt', $info['performant-llms-txt']['label'] );
+		$this->assertNotEmpty( $info['performant-llms-txt']['fields'] );
 	}
 }
