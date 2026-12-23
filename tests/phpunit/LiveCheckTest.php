@@ -12,6 +12,7 @@ require_once dirname( __DIR__, 2 ) . '/tests/e2e/fixtures/llms-lab.php';
 use Performant\LlmsTxt\Core\Events;
 use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\LiveCheck;
+use Performant\LlmsTxt\Router;
 use WP_UnitTestCase;
 
 /**
@@ -35,11 +36,16 @@ class LiveCheckTest extends WP_UnitTestCase {
 	/**
 	 * Runs the check with a lab mode, recording requests.
 	 *
-	 * @param string $mode Lab mode.
-	 * @param array  $seen Filled with [url, args] pairs.
+	 * @param string $mode      Lab mode for llms.txt.
+	 * @param array  $seen      Filled with [url, args] pairs.
+	 * @param string $copy_mode Lab mode for the copies.
 	 */
-	private function run_with( string $mode, array &$seen = array() ): array {
+	private function run_with( string $mode, array &$seen = array(), string $copy_mode = 'off' ): array {
 		perfllms_lab_live( $mode );
+		perfllms_lab_live_md( $copy_mode );
+		// Recorders from earlier calls hold a reference to their caller's $seen; drop them first.
+		remove_all_filters( 'pre_http_request' );
+		add_filter( 'pre_http_request', 'perfllms_lab_http', 10, 3 );
 		add_filter(
 			'pre_http_request',
 			static function ( $pre, $args, $url ) use ( &$seen ) {
@@ -124,6 +130,75 @@ class LiveCheckTest extends WP_UnitTestCase {
 		$this->assertSame( 'unchecked', $states['llms']['state'] );
 		$this->assertSame( 'off', $states['md']['state'] );
 		$this->assertSame( 'off', $states['robots']['state'] );
+	}
+
+	public function test_copy_request_follows_llms_and_is_live() {
+		update_option( 'perfllms_md_on', '1' );
+		$post = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$seen = array();
+		$md   = $this->run_with( 'live', $seen, 'live' );
+		$this->assertCount( 2, $seen );
+		$this->assertSame( home_url( '/llms.txt' ), $seen[0][0] );
+		$this->assertSame( Router::copy_url( get_post( $post ) ), $seen[1][0] );
+		$this->assertSame( 5, $seen[1][1]['timeout'] );
+		$this->assertSame( 0, $seen[1][1]['redirection'] );
+		$this->assertSame( 'live', $md['llms']['state'] );
+		$this->assertSame( 'live', $md['md']['state'] );
+		$this->assertGreaterThan( 0, LiveCheck::stored( 'md' )['time'] );
+		$purposes = array_map( static fn( $event ) => $event['data']['purpose'], Events::recent() );
+		$this->assertSame( array( 'live_check', 'live_check' ), $purposes );
+	}
+
+	public function test_copy_off_plain_and_empty_make_no_copy_request() {
+		update_option( 'perfllms_md_on', '0' );
+		$seen = array();
+		$this->assertSame( 'off', $this->run_with( 'live', $seen, 'live' )['md']['state'] );
+		$this->assertCount( 1, $seen );
+
+		update_option( 'perfllms_md_on', '1' );
+		$seen   = array();
+		$states = $this->run_with( 'live', $seen, 'live' );
+		$this->assertSame( 'empty', $states['md']['state'] );
+		$this->assertSame( 'No page is listed', $states['md']['label'] );
+		$this->assertSame( 'Choose post types on the llms.txt tab, or publish a page', $states['md']['fix'] );
+		$this->assertNull( $states['md']['time'] );
+		$this->assertCount( 1, $seen );
+
+		self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$this->set_permalink_structure( '' );
+		$seen   = array();
+		$states = $this->run_with( 'live', $seen, 'live' );
+		$this->assertSame( 'plain', $states['md']['state'] );
+		$this->assertCount( 0, $seen );
+	}
+
+	public function test_each_copy_lab_mode() {
+		update_option( 'perfllms_md_on', '1' );
+		self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$cases = array(
+			'timeout'   => array( 'failed', 'cURL error 28' ),
+			'401'       => array( 'failed', 'asks for a password' ),
+			'no-header' => array( 'other', 'Another plugin' ),
+			'404'       => array( 'not_found', '404' ),
+			'redirect'  => array( 'not_found', '301' ),
+		);
+		foreach ( $cases as $mode => $want ) {
+			$seen = array();
+			$md   = $this->run_with( 'live', $seen, (string) $mode )['md'];
+			$this->assertCount( 2, $seen, $mode );
+			$this->assertSame( $want[0], $md['state'], $mode );
+			$this->assertStringContainsString( $want[1], $md['fix'] . $md['detail'], $mode );
+		}
+	}
+
+	public function test_a_file_in_the_way_does_not_apply_to_copies() {
+		update_option( 'perfllms_md_on', '1' );
+		self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		perfllms_lab_file( 'llms.txt', true );
+		$seen   = array();
+		$states = $this->run_with( 'no-header', $seen, 'no-header' );
+		$this->assertSame( 'file', $states['llms']['state'] );
+		$this->assertSame( 'other', $states['md']['state'] );
 	}
 
 	public function test_nothing_stored_reads_unchecked() {

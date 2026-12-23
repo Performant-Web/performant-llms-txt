@@ -51,23 +51,30 @@ final class LiveCheck {
 		);
 	}
 	/**
-	 * Check every feature that is on and return the states. Only llms.txt makes a request so far.
+	 * Check every feature that is on and return the states. llms.txt and the copy each make at most one request.
 	 *
 	 * @return array<string,array<string,mixed>>
 	 */
 	public static function run(): array {
+		$copy = self::copy_post();
 		if ( null === self::computed( 'llms' ) ) {
-			self::check_llms();
+			self::check( 'llms', home_url( '/llms.txt' ) );
 		}
-		return self::states();
+		if ( null !== $copy && null === self::computed( 'md', $copy ) ) {
+			self::check( 'md', Router::copy_url( $copy ) );
+		}
+		return self::build_states( $copy );
 	}
 
 	/**
-	 * Ask the site for its own llms.txt and store the answer.
+	 * Ask the site for one address and store the answer for its feature.
+	 *
+	 * @param string $feature llms or md.
+	 * @param string $url     The site's own address for that feature.
 	 */
-	private static function check_llms(): void {
+	private static function check( string $feature, string $url ): void {
 		$response = Http::get(
-			home_url( '/llms.txt' ),
+			$url,
 			array(
 				'purpose'     => 'live_check',
 				'timeout'     => 5,
@@ -76,10 +83,10 @@ final class LiveCheck {
 			)
 		);
 
-		$result = self::classify( $response );
+		$result = self::classify( $response, $feature );
 		$live   = (array) State::value( 'live', array() );
 
-		$live['llms'] = array(
+		$live[ $feature ] = array(
 			'state'  => $result[0],
 			'detail' => $result[1],
 			'time'   => time(),
@@ -88,12 +95,13 @@ final class LiveCheck {
 	}
 
 	/**
-	 * SPEC F6, lines 5 to 9 of the first table.
+	 * SPEC F6, lines 5 to 9 of the first table. The expected header value is the feature's name.
 	 *
 	 * @param array<string,mixed>|\WP_Error $response The answer.
+	 * @param string                        $feature  llms or md.
 	 * @return array{0:string,1:string} State and detail.
 	 */
-	private static function classify( $response ): array {
+	private static function classify( $response, string $feature ): array {
 		if ( is_wp_error( $response ) ) {
 			return array( 'failed', $response->get_error_message() );
 		}
@@ -101,10 +109,11 @@ final class LiveCheck {
 		if ( 401 === $code || 407 === $code ) {
 			return array( 'failed', (string) $code );
 		}
-		if ( 200 === $code && 'llms' === wp_remote_retrieve_header( $response, 'x-performant-llms' ) ) {
+		if ( 200 === $code && wp_remote_retrieve_header( $response, 'x-performant-llms' ) === $feature ) {
 			return array( 'live', '' );
 		}
-		$file = self::file_in_way( 'llms.txt' );
+		// A file named llms.txt only concerns llms.txt; a copy's address ends in .md and cannot be one.
+		$file = 'llms' === $feature ? self::file_in_way( 'llms.txt' ) : null;
 		if ( $file ) {
 			return array( 'file', $file['path'] . ', ' . wp_date( (string) get_option( 'date_format' ), $file['modified'] ) );
 		}
@@ -112,15 +121,40 @@ final class LiveCheck {
 	}
 
 	/**
-	 * Off or plain, which are worked out and never stored; null when the feature is checkable.
-	 *
-	 * @param string $feature llms, md or robots.
+	 * The copy the live check asks for: the newest listed post. Asked only when copies are on and the
+	 * permalinks are not Plain, since those states need no post; so Listed::newest() runs at most once per call.
 	 */
-	private static function computed( string $feature ): ?string {
-		if ( 'llms' !== $feature || '1' !== (string) get_option( 'perfllms_llms_on' ) ) {
+	private static function copy_post(): ?\WP_Post {
+		if ( '1' !== (string) get_option( 'perfllms_md_on' ) || '' === (string) get_option( 'permalink_structure' ) ) {
+			return null;
+		}
+		return Listed::newest();
+	}
+
+	/**
+	 * Off, plain or empty, which are worked out and never stored; null when the feature is checkable.
+	 * The copy is the post from copy_post(), which is null when there is none.
+	 *
+	 * @param string        $feature llms, md or robots.
+	 * @param \WP_Post|null $copy    The newest listed post.
+	 */
+	private static function computed( string $feature, ?\WP_Post $copy = null ): ?string {
+		if ( 'llms' === $feature && '1' !== (string) get_option( 'perfllms_llms_on' ) ) {
 			return 'off';
 		}
-		return '' === (string) get_option( 'permalink_structure' ) ? 'plain' : null;
+		if ( 'md' === $feature && '1' !== (string) get_option( 'perfllms_md_on' ) ) {
+			return 'off';
+		}
+		if ( 'robots' === $feature ) {
+			return 'off';
+		}
+		if ( '' === (string) get_option( 'permalink_structure' ) ) {
+			return 'plain';
+		}
+		if ( 'md' === $feature && null === $copy ) {
+			return 'empty';
+		}
+		return null;
 	}
 
 	/**
@@ -129,9 +163,19 @@ final class LiveCheck {
 	 * @return array<string,array{state:string,label:string,detail:string,fix:string,time:?int}>
 	 */
 	public static function states(): array {
+		return self::build_states( self::copy_post() );
+	}
+
+	/**
+	 * The state of every feature, given the newest listed post (null when there is none).
+	 *
+	 * @param \WP_Post|null $copy The newest listed post.
+	 * @return array<string,array{state:string,label:string,detail:string,fix:string,time:?int}>
+	 */
+	private static function build_states( ?\WP_Post $copy ): array {
 		$all = array();
 		foreach ( self::FEATURES as $feature ) {
-			$computed = self::computed( $feature );
+			$computed = self::computed( $feature, $copy );
 			$stored   = self::stored( $feature );
 			$state    = $computed ?? $stored['state'];
 			$detail   = null === $computed ? $stored['detail'] : '';
@@ -157,6 +201,7 @@ final class LiveCheck {
 		$labels = array(
 			'off'       => __( 'Off', 'performant-llms-txt' ),
 			'plain'     => __( 'Needs permalinks', 'performant-llms-txt' ),
+			'empty'     => __( 'No page is listed', 'performant-llms-txt' ),
 			'unchecked' => __( 'Not checked', 'performant-llms-txt' ),
 			'failed'    => __( 'Could not check', 'performant-llms-txt' ),
 			'live'      => __( 'Live', 'performant-llms-txt' ),
@@ -175,10 +220,12 @@ final class LiveCheck {
 	 * @param string $detail  The stored detail (an error or a code for `failed`).
 	 */
 	public static function fix( string $feature, string $state, string $detail ): string {
-		unset( $feature ); // Only llms.txt has texts so far.
+		unset( $feature ); // The texts are the same for llms.txt and the copies (SPEC F6 gives one fix per line).
 		switch ( $state ) {
 			case 'plain':
 				return __( 'Settings → Permalinks: choose any structure other than Plain', 'performant-llms-txt' );
+			case 'empty':
+				return __( 'Choose post types on the llms.txt tab, or publish a page', 'performant-llms-txt' );
 			case 'unchecked':
 				return __( 'Check live files', 'performant-llms-txt' );
 			case 'failed':
