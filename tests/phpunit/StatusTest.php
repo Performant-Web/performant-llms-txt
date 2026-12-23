@@ -8,6 +8,7 @@
 namespace Performant\LlmsTxt\Tests;
 
 use Performant\LlmsTxt\Core\State;
+use Performant\LlmsTxt\LiveCheck;
 use Performant\LlmsTxt\LlmsTxt\Store;
 use Performant\LlmsTxt\Status;
 use WP_UnitTestCase;
@@ -176,5 +177,68 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertSame( 'grey', Status::header()['colour'] );
 		$this->set_permalink_structure( '' );
 		$this->assertSame( 'grey', Status::header()['colour'] );
+	}
+
+	/**
+	 * Store a three-page file and a live state for llms.txt.
+	 *
+	 * @param string $state  The stored state.
+	 * @param bool   $capped Whether the file is capped.
+	 */
+	private function live_as( string $state, bool $capped = false ): void {
+		update_option( 'perfllms_llms_on', '1' );
+		$this->set_permalink_structure( '/%postname%/' );
+		Store::replace(
+			array(
+				'body'   => "# A\n",
+				'built'  => 1700000000,
+				'types'  => array( 'post' => 3 ),
+				'total'  => 3,
+				'capped' => $capped,
+				'copies' => false,
+			)
+		);
+		State::update(
+			array(
+				'live' => array(
+					'llms' => array(
+						'state'  => $state,
+						'detail' => '404',
+						'time'   => 1700000000,
+					),
+				),
+			)
+		);
+	}
+
+	public function test_not_live_states_are_amber_with_their_fix() {
+		foreach ( array( 'file', 'other', 'not_found', 'failed' ) as $state ) {
+			$this->live_as( $state );
+			$line = Status::header();
+			$this->assertSame( 'amber', $line['colour'], $state );
+			$this->assertSame( 'llms.txt is not live: ' . LiveCheck::label( $state ) . '.', $line['text'] );
+			$this->assertSame( LiveCheck::fix( 'llms', $state, '404' ), $line['fix'] );
+			$this->assertNotSame( '', $line['fix'] );
+		}
+	}
+
+	public function test_not_live_ranks_below_build_failed_and_above_the_cap() {
+		$this->live_as( 'not_found', true );
+		$this->assertStringStartsWith( 'llms.txt is not live', Status::header()['text'] );
+		State::update( array( 'build_error' => 'boom' ) );
+		$this->assertStringStartsWith( 'The last rebuild failed', Status::header()['text'] );
+	}
+
+	public function test_live_is_green_with_pages_and_date() {
+		$this->live_as( 'live' );
+		$line = Status::header();
+		$this->assertSame( 'green', $line['colour'] );
+		$this->assertSame( 'llms.txt is live with 3 pages, built ' . wp_date( get_option( 'date_format' ), 1700000000 ) . '.', $line['text'] );
+		$this->assertSame( '', $line['fix'] );
+	}
+
+	public function test_unchecked_still_wins_over_green() {
+		$this->live_as( 'unchecked' );
+		$this->assertSame( 'Not checked since the last change.', Status::header()['text'] );
 	}
 }

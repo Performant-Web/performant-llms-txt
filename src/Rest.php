@@ -25,6 +25,7 @@ final class Rest {
 	public static function register(): void {
 		Base::route( 'build', 'POST', array( self::class, 'build' ) );
 		Base::route( 'build/cancel', 'POST', array( self::class, 'cancel' ) );
+		Base::route( 'check', 'POST', array( self::class, 'check' ) );
 		Base::route( 'status', 'GET', array( self::class, 'status' ) );
 		Base::route(
 			'llms',
@@ -85,6 +86,16 @@ final class Rest {
 	}
 
 	/**
+	 * POST /check: the live check, run in this request.
+	 */
+	public static function check(): WP_REST_Response {
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 15 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- not allowed on some hosts.
+		}
+		return new WP_REST_Response( array( 'live' => LiveCheck::run() ) );
+	}
+
+	/**
 	 * GET /status.
 	 */
 	public static function status(): WP_REST_Response {
@@ -92,6 +103,7 @@ final class Rest {
 			array(
 				'build'  => Jobs::build_status(),
 				'header' => Status::header(),
+				'live'   => LiveCheck::states(),
 			)
 		);
 	}

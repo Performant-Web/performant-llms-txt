@@ -78,6 +78,7 @@ class RestTest extends WP_UnitTestCase {
 		return array(
 			'build'    => array( 'POST', '/build', array() ),
 			'cancel'   => array( 'POST', '/build/cancel', array() ),
+			'check'    => array( 'POST', '/check', array() ),
 			'status'   => array( 'GET', '/status', array() ),
 			'llms'     => array( 'POST', '/llms', array( 'per_section' => 5 ) ),
 			'left-out' => array( 'POST', '/left-out', array( 'page' => '1' ) ),
@@ -153,6 +154,36 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'running', $data['build'] );
 		$this->assertArrayHasKey( 'progress', $data['build'] );
 		$this->assertSame( Status::header(), $data['header'] );
+		$this->assertSame( array( 'llms', 'md', 'robots' ), array_keys( $data['live'] ) );
+	}
+
+	public function test_check_runs_the_live_check_and_returns_the_states() {
+		require_once dirname( __DIR__, 2 ) . '/tests/e2e/fixtures/llms-lab.php';
+		update_option( 'perfllms_llms_on', '1' );
+		perfllms_lab_live( 'live' );
+		$response = $this->call( 'POST', '/check' );
+		perfllms_lab_live_off();
+		$this->assertSame( 200, $response->get_status() );
+		$live = $response->get_data()['live'];
+		$this->assertSame( 'live', $live['llms']['state'] );
+		$this->assertSame( 'off', $live['md']['state'] );
+	}
+
+	public function test_refused_checks_make_no_request() {
+		$count = 0;
+		add_filter(
+			'pre_http_request',
+			static function ( $pre ) use ( &$count ) {
+				++$count;
+				return $pre;
+			}
+		);
+		update_option( 'perfllms_llms_on', '1' );
+		wp_set_current_user( 0 );
+		$this->assertSame( 401, $this->call( 'POST', '/check' )->get_status() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->call( 'POST', '/check' )->get_status() );
+		$this->assertSame( 0, $count );
 	}
 
 	public function test_llms_invalid_values_are_400_and_change_nothing() {

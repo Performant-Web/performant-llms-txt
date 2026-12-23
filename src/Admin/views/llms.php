@@ -8,6 +8,7 @@
  */
 
 use Performant\LlmsTxt\Admin\Screen;
+use Performant\LlmsTxt\LiveCheck;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -15,6 +16,17 @@ $perfllms_record   = $view['record'];
 $perfllms_disabled = ! empty( $view['build']['running'] );
 ?>
 <div class="perfllms-tab">
+<?php if ( ! empty( $view['in_way'] ) ) : ?>
+	<div class="notice notice-warning inline" data-perfllms-notice="file">
+		<p>
+			<?php
+			/* translators: %s: the path of the file. */
+			echo esc_html( sprintf( __( 'A file named llms.txt is in your site folder: %s.', 'performant-llms-txt' ), $view['in_way']['path'] ) );
+			echo ' ', esc_html( LiveCheck::fix( 'llms', 'file', '' ) );
+			?>
+		</p>
+	</div>
+<?php endif; ?>
 	<p>
 		<label>
 			<input type="checkbox" data-perfllms-route="llms" data-perfllms-method="POST" data-perfllms-field="on" <?php checked( '1' === (string) get_option( 'perfllms_llms_on' ) ); ?>>

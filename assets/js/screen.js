@@ -10,11 +10,38 @@
 		}
 	}
 
+	function checkAfterBuild() {
+		return new Promise( function ( resolve ) {
+			const wait = function () {
+				apiFetch( { path: NS + 'status' } ).then(
+					function ( status ) {
+						if ( status.build.running ) {
+							window.setTimeout( wait, 2000 );
+							return;
+						}
+						apiFetch( { path: NS + 'check', method: 'POST' } ).then(
+							resolve,
+							resolve
+						);
+					},
+					function () {
+						window.setTimeout( wait, 2000 );
+					}
+				);
+			};
+			wait();
+		} );
+	}
+
 	function send( el, data ) {
 		const btn = el.matches( 'form' )
 			? el.querySelector( '[type="submit"]' )
 			: el;
+		const label = btn.textContent;
 		btn.disabled = true;
+		if ( btn.dataset.perfllmsBusy ) {
+			btn.textContent = btn.dataset.perfllmsBusy;
+		}
 		show( btn, '' );
 		const args = {
 			path: NS + el.dataset.perfllmsRoute,
@@ -23,18 +50,30 @@
 		if ( data ) {
 			args.data = data;
 		}
-		return apiFetch( args ).then(
-			function () {
-				window.location.reload();
-			},
-			function ( error ) {
-				btn.disabled = false;
-				if ( el.type === 'checkbox' ) {
-					el.checked = ! el.checked;
+		return apiFetch( args )
+			.then( function () {
+				// Switched on: wait for the build to end, then check once.
+				if (
+					data &&
+					data.on === true &&
+					el.dataset.perfllmsRoute === 'llms'
+				) {
+					return checkAfterBuild();
 				}
-				show( btn, ( error && error.message ) || '' );
-			}
-		);
+			} )
+			.then(
+				function () {
+					window.location.reload();
+				},
+				function ( error ) {
+					btn.disabled = false;
+					btn.textContent = label;
+					if ( el.type === 'checkbox' ) {
+						el.checked = ! el.checked;
+					}
+					show( btn, ( error && error.message ) || '' );
+				}
+			);
 	}
 
 	document.addEventListener( 'click', function ( event ) {

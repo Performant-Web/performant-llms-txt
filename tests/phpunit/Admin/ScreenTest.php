@@ -207,4 +207,29 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 8, count( $wpdb->queries ) );
 		$this->assertStringContainsString( '5,250', $html );
 	}
+
+	public function test_a_file_in_the_site_folder_shows_the_note_without_a_request() {
+		require_once dirname( __DIR__, 3 ) . '/tests/e2e/fixtures/llms-lab.php';
+		$requests = 0;
+		add_filter(
+			'pre_http_request',
+			static function ( $pre ) use ( &$requests ) {
+				++$requests;
+				return $pre;
+			}
+		);
+		$this->assertStringNotContainsString( 'data-perfllms-notice="file"', $this->render() );
+
+		perfllms_lab_file( 'llms.txt', true );
+		$html = $this->render();
+		perfllms_lab_live_off();
+		$this->assertStringContainsString( 'data-perfllms-notice="file"', $html );
+		$this->assertStringContainsString( 'A file named llms.txt is in your site folder: ', $html );
+		$this->assertStringContainsString( 'The web server answers with that file and never asks WordPress.', $html );
+		$this->assertStringContainsString( 'Check live files', $html );
+
+		Lifecycle::ensure_site();
+		self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$this->assertSame( 0, $requests );
+	}
 }

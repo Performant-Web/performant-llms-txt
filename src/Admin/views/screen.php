@@ -28,6 +28,10 @@ $perfllms_done    = (int) ( $view['build']['progress']['done'] ?? 0 );
 				<a href="<?php echo esc_url( $perfllms_header['guide'] ); ?>"><?php esc_html_e( 'Learn more', 'performant-llms-txt' ); ?></a>
 			<?php endif; ?>
 		</p>
+		<p>
+			<button type="button" class="button" data-perfllms-route="check" data-perfllms-method="POST" data-perfllms-busy="<?php esc_attr_e( 'Checking…', 'performant-llms-txt' ); ?>"><?php esc_html_e( 'Check live files', 'performant-llms-txt' ); ?></button>
+			<span class="perfllms-error" role="alert"></span>
+		</p>
 	</div>
 
 	<?php if ( $perfllms_running ) : ?>

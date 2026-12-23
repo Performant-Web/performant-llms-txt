@@ -12,6 +12,7 @@ use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\Jobs;
 use Performant\LlmsTxt\Lifecycle;
 use Performant\LlmsTxt\Listed;
+use Performant\LlmsTxt\LiveCheck;
 use Performant\LlmsTxt\Reads;
 use Performant\LlmsTxt\LlmsTxt\Store;
 use Performant\LlmsTxt\Status;
@@ -127,6 +128,7 @@ final class Screen {
 		if ( 'llms' === $tab ) {
 			$view['settings'] = self::settings_data();
 			$view['left_out'] = self::left_out_rows();
+			$view['in_way']   = LiveCheck::file_in_way( 'llms.txt' );
 		}
 		if ( 'reads' === $tab ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read-only period choice.
