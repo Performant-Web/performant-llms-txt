@@ -1,9 +1,19 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { forgetOurOptions, wpCli } from './utils/debug-log';
+import { forgetOurOptions, runJobQueue, wpCli } from './utils/debug-log';
 import { setPluginStatus } from './utils/main-flow';
 
 // The screen's main flow (F2, F8): the empty state, Build preview, Rebuild now, Keep data.
 const SCREEN = 'options-general.php?page=performant-llms-txt';
+
+// Runs the queued build, then reports whether `done` holds. Polled, so a build queued a moment later still runs.
+async function untilBuilt( done: () => Promise< boolean > ): Promise< void > {
+	await expect
+		.poll( async () => {
+			runJobQueue();
+			return done();
+		}, { timeout: 60_000, intervals: [ 2_000 ] } )
+		.toBe( true );
+}
 
 test.describe( 'Screen', () => {
 	test.beforeEach( async ( { requestUtils } ) => {
@@ -19,12 +29,12 @@ test.describe( 'Screen', () => {
 
 		await page.getByRole( 'button', { name: 'Build preview' } ).click();
 		const file = page.getByRole( 'textbox', { name: 'llms.txt' } );
-		await expect( file ).toBeVisible( { timeout: 60_000 } );
+		await untilBuilt( () => file.isVisible() );
 		await expect( file ).toHaveValue( /^# / );
 		await expect( page.getByText( /^Built .*, \d+ pages?$/ ) ).toBeVisible();
 
 		await page.getByRole( 'button', { name: 'Rebuild now' } ).click();
-		await expect( page.getByRole( 'button', { name: 'Rebuild now' } ) ).toBeEnabled( { timeout: 60_000 } );
+		await untilBuilt( () => page.getByRole( 'button', { name: 'Rebuild now' } ).isEnabled() );
 		await expect( file ).toHaveValue( /^# / );
 
 		const keep = page.getByLabel( 'Keep data when the plugin is deleted' );
@@ -43,7 +53,7 @@ test.describe( 'Screen', () => {
 		await admin.visitAdminPage( SCREEN );
 		await page.getByRole( 'button', { name: 'Build preview' } ).click();
 		const file = page.getByRole( 'textbox', { name: 'llms.txt' } );
-		await expect( file ).toBeVisible( { timeout: 60_000 } );
+		await untilBuilt( () => file.isVisible() );
 		await expect( file ).toHaveValue( new RegExp( title ) );
 
 		await page.getByLabel( 'Page address or ID' ).fill( created.link );
@@ -51,6 +61,7 @@ test.describe( 'Screen', () => {
 		await expect( page.getByText( 'ID ' + created.id ) ).toBeVisible( { timeout: 60_000 } );
 		await expect
 			.poll( async () => {
+				runJobQueue();
 				await page.reload();
 				return ( await file.inputValue() ).includes( title );
 			}, { timeout: 90_000, intervals: [ 3_000 ] } )
