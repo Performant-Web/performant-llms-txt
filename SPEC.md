@@ -441,7 +441,7 @@ WP-CLI (a person at the shell counts as the owner for Must never 4 and 5):
 
 ## 9. Design
 
-- **Components** (19, one job each; CORE excluded): `Listed` (the F1 tests and the batch query), `SeoPlugins` (noindex and description from Yoast SEO and Rank Math), `LlmsTxt\Builder` (posts to the file's text), `LlmsTxt\Store` (the stored file, its counts and the out-of-date flag), `Changes` (the hooks that flag the file and tidy the left-out list), `Router` (matches a request to the file or a copy), `Responder` (sends a text answer: headers, 304, HEAD), `Markdown\Renderer` (a post's HTML as a logged-out visitor, and the copy around it), `Markdown\Converter` (HTML to Markdown), `Bots` (the bundled list; matching a user agent), `Robots\Rules` (the block in robots.txt), `LiveCheck` (the three requests and their states), `Reads` (the read rows: record, trim, the two tables' queries), `Jobs` (the build job and the refresh, on CORE C5), `Admin\Screen` (the four tabs and their actions), `Rest` (the routes), `Status` (the status header, Site Health info, the diagnostics block's content, the guide map), `Cli`, `Lifecycle` (activation, migrations, per-site tables, uninstall).
+- **Components** (20, one job each; CORE excluded): `Listed` (the F1 tests and the batch query), `SeoPlugins` (noindex and description from Yoast SEO and Rank Math), `LlmsTxt\Builder` (posts to the file's text), `LlmsTxt\Store` (the stored file, its counts and the out-of-date flag), `Changes` (the hooks that flag the file and tidy the left-out list), `Router` (matches a request to the file or a copy), `Responder` (sends a text answer: headers, 304, HEAD), `Markdown\Renderer` (a post's HTML as a logged-out visitor, and the copy around it), `Markdown\Converter` (HTML to Markdown), `Bots` (the bundled list; matching a user agent), `Robots\Rules` (the block in robots.txt), `LiveCheck` (the three requests and their states), `RobotsCheck` (the robots.txt address, its answer's states and fixes), `Reads` (the read rows: record, trim, the two tables' queries), `Jobs` (the build job and the refresh, on CORE C5), `Admin\Screen` (the four tabs and their actions), `Rest` (the routes), `Status` (the status header, Site Health info, the diagnostics block's content, the guide map), `Cli`, `Lifecycle` (activation, migrations, per-site tables, uninstall).
 - **CORE:** C1, C2, C3, C4, C5, C6, C7, C8, C12. How CORE reaches this repo is settled when the repo is created. It is our own code under this plugin's namespace, built inside this repo under `src/Core/` (no shared core package exists yet; CORE.md, Packaging). There is no third-party library and no bundled data file; the bot list is a PHP constant.
 - **Table** `{prefix}perfllms_reads`, cap 10,000 rows plus at most 500 (`perfllms_max_reads`), 30 days:
 
@@ -502,7 +502,7 @@ No transient, post meta, user meta or file is created.
 | `src/Markdown/*` | F4 | logged-out visitor, administrator |
 | `src/Bots.php` | F5, F7 | administrator |
 | `src/Robots/Rules.php` | F5 | administrator, logged-out visitor |
-| `src/LiveCheck.php` | F6 | administrator |
+| `src/LiveCheck.php`, `src/RobotsCheck.php` | F6 | administrator |
 | `src/Reads.php` | F7 | administrator, logged-out visitor (a bot) |
 | `src/Jobs.php` | F2, F7 (the trim), F8 (Cancel) | administrator |
 | `src/Admin/Screen.php` | F8, and the tabs of F1 to F7 | administrator, subscriber (refused) |

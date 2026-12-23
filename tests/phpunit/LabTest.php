@@ -210,4 +210,15 @@ class LabTest extends WP_UnitTestCase {
 		$this->assertFalse( get_option( 'perfllms_lab_folder' ) );
 		$this->assertDirectoryDoesNotExist( $folder );
 	}
+
+	public function test_the_robots_answer_is_only_for_the_sites_robots_txt_and_reset_removes_it() {
+		perfllms_lab_live_robots( 'no-block' );
+		$own = perfllms_lab_http( false, array(), home_url( '/robots.txt' ) );
+		$this->assertSame( 200, $own['response']['code'] );
+		$this->assertStringNotContainsString( 'BEGIN', $own['body'] );
+		$this->assertWPError( perfllms_lab_http( false, array(), home_url( '/other.txt' ) ) );
+		$this->assertWPError( perfllms_lab_http( false, array(), 'https://other.example.net/robots.txt' ) );
+		perfllms_lab_reset();
+		$this->assertFalse( get_option( 'perfllms_lab_live_robots' ) );
+	}
 }

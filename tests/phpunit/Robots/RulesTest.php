@@ -121,4 +121,11 @@ class RulesTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 1, $wpdb->num_queries - $before );
 		$this->assertStringContainsString( 'User-agent: GPTBot', $out );
 	}
+
+	public function test_block_is_the_documented_text() {
+		$this->assertSame(
+			"# BEGIN Performant LLMs.txt\nUser-agent: GPTBot\nUser-agent: ClaudeBot\nDisallow: /\n# END Performant LLMs.txt\n",
+			Rules::block( array( 'gptbot', 'claudebot' ) )
+		);
+	}
 }

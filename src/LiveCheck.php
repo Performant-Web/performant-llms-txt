@@ -9,6 +9,7 @@ namespace Performant\LlmsTxt;
 
 use Performant\LlmsTxt\Core\Http;
 use Performant\LlmsTxt\Core\State;
+use Performant\LlmsTxt\Robots\Rules;
 
 /**
  * Keeps `live` in `perfllms_state`: a map from llms, md and robots to state, detail and time.
@@ -63,13 +64,16 @@ final class LiveCheck {
 		if ( null !== $copy && null === self::computed( 'md', $copy ) ) {
 			self::check( 'md', Router::copy_url( $copy ) );
 		}
+		if ( null === self::computed( 'robots' ) ) {
+			self::check( 'robots', RobotsCheck::url() );
+		}
 		return self::build_states( $copy );
 	}
 
 	/**
 	 * Ask the site for one address and store the answer for its feature.
 	 *
-	 * @param string $feature llms or md.
+	 * @param string $feature llms, md or robots.
 	 * @param string $url     The site's own address for that feature.
 	 */
 	private static function check( string $feature, string $url ): void {
@@ -83,7 +87,7 @@ final class LiveCheck {
 			)
 		);
 
-		$result = self::classify( $response, $feature );
+		$result = 'robots' === $feature ? RobotsCheck::classify( $response ) : self::classify( $response, $feature );
 		$live   = (array) State::value( 'live', array() );
 
 		$live[ $feature ] = array(
@@ -146,7 +150,8 @@ final class LiveCheck {
 			return 'off';
 		}
 		if ( 'robots' === $feature ) {
-			return 'off';
+			// No `plain` or `empty` line: robots.txt does not depend on permalinks or on a listed post.
+			return Rules::keys() ? null : 'off';
 		}
 		if ( '' === (string) get_option( 'permalink_structure' ) ) {
 			return 'plain';
@@ -188,6 +193,9 @@ final class LiveCheck {
 				'fix'    => self::fix( $feature, $state, $detail ),
 				'time'   => $has_time ? $stored['time'] : null,
 			);
+			if ( 'robots' === $feature ) {
+				$all[ $feature ]['block'] = in_array( $state, array( 'not_root', 'file', 'missing' ), true ) ? Rules::block( Rules::keys() ) : '';
+			}
 		}
 		return $all;
 	}
@@ -208,6 +216,8 @@ final class LiveCheck {
 			'file'      => __( 'A file is in the way', 'performant-llms-txt' ),
 			'other'     => __( 'Something else is answering', 'performant-llms-txt' ),
 			'not_found' => __( 'Not reachable', 'performant-llms-txt' ),
+			'not_root'  => __( 'Not at the root', 'performant-llms-txt' ),
+			'missing'   => __( 'Rules not found', 'performant-llms-txt' ),
 		);
 		return $labels[ $state ] ?? $state;
 	}
@@ -220,7 +230,10 @@ final class LiveCheck {
 	 * @param string $detail  The stored detail (an error or a code for `failed`).
 	 */
 	public static function fix( string $feature, string $state, string $detail ): string {
-		unset( $feature ); // The texts are the same for llms.txt and the copies (SPEC F6 gives one fix per line).
+		if ( 'robots' === $feature && in_array( $state, array( 'live', 'not_root', 'file', 'missing' ), true ) ) {
+			return RobotsCheck::fix( $state, $detail );
+		}
+		// The other texts are the same for llms.txt and the copies (SPEC F6 gives one fix per line).
 		switch ( $state ) {
 			case 'plain':
 				return __( 'Settings → Permalinks: choose any structure other than Plain', 'performant-llms-txt' );

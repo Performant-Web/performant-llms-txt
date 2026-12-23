@@ -12,6 +12,7 @@
 use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Bots;
 use Performant\LlmsTxt\Listed;
+use Performant\LlmsTxt\Robots\Rules;
 
 /**
  * The fixed posts: slug => type, status and, where F1 needs it, a password or a date.
@@ -310,7 +311,8 @@ function perfllms_lab_site_folder( string $folder ): string {
 function perfllms_lab_http( $pre, $args, $url ) {
 	$mode = (string) get_option( 'perfllms_lab_live' );
 	$copy = (string) get_option( 'perfllms_lab_live_md' );
-	if ( ( '' === $mode && '' === $copy ) || false !== $pre ) {
+	$bots = (string) get_option( 'perfllms_lab_live_robots' );
+	if ( ( '' === $mode && '' === $copy && '' === $bots ) || false !== $pre ) {
 		return $pre;
 	}
 	$home = wp_parse_url( home_url( '/' ) );
@@ -319,6 +321,9 @@ function perfllms_lab_http( $pre, $args, $url ) {
 	$path = (string) ( $got['path'] ?? '' );
 	if ( $own && '' !== $copy && '.md' === substr( $path, -3 ) ) {
 		return perfllms_lab_answer( $copy, 'md', "# Lab copy\n\nA short Markdown copy.\n" );
+	}
+	if ( $own && '' !== $bots && '/robots.txt' === $path ) {
+		return perfllms_lab_robots_answer( $bots );
 	}
 	$want = trailingslashit( (string) ( $home['path'] ?? '/' ) ) . 'llms.txt';
 	if ( '' === $mode || ! $own || $path !== $want ) {
@@ -365,6 +370,48 @@ function perfllms_lab_answer( string $mode, string $feature, string $body ) {
 }
 
 /**
+ * The lab's robots.txt answer: live, no-block, second-group, or any mode of perfllms_lab_answer().
+ *
+ * @param string $mode The mode.
+ * @return array|\WP_Error
+ */
+function perfllms_lab_robots_answer( string $mode ) {
+	$plain = "User-agent: *\nDisallow: /wp-admin/\n";
+	$block = Rules::block( Rules::keys() );
+	$texts = array(
+		'live'         => $plain . "\n" . $block,
+		'no-block'     => $plain,
+		'second-group' => $plain . "\n" . $block . "\nUser-agent: GPTBot\nDisallow: /private/\n",
+	);
+	if ( ! isset( $texts[ $mode ] ) ) {
+		return perfllms_lab_answer( $mode, 'robots', '' );
+	}
+	return array(
+		'headers'  => array(),
+		'body'     => $texts[ $mode ],
+		'response' => array(
+			'code'    => 200,
+			'message' => '',
+		),
+		'cookies'  => array(),
+		'filename' => null,
+	);
+}
+
+/**
+ * Sets the lab's robots.txt answer: live, no-block, second-group, 404, 401, 407, timeout, or off.
+ *
+ * @param string $mode The mode.
+ */
+function perfllms_lab_live_robots( string $mode ): void {
+	if ( 'off' === $mode ) {
+		delete_option( 'perfllms_lab_live_robots' );
+		return;
+	}
+	update_option( 'perfllms_lab_live_robots', $mode, false );
+}
+
+/**
  * Sets the lab's copy answer (the `.md` addresses): a mode, or `off`. Same modes as perfllms_lab_live().
  *
  * @param string $mode live, no-header, 404, 403, 500, redirect, 401, 407, timeout, or off.
@@ -396,6 +443,7 @@ function perfllms_lab_live( string $mode ): void {
 function perfllms_lab_live_off(): void {
 	delete_option( 'perfllms_lab_live' );
 	delete_option( 'perfllms_lab_live_md' );
+	delete_option( 'perfllms_lab_live_robots' );
 	delete_option( 'perfllms_lab_folder' );
 	$folder = perfllms_lab_folder_path();
 	foreach ( (array) glob( $folder . '*' ) as $file ) {
@@ -438,6 +486,7 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	WP_CLI::add_command( 'perfllms-lab fail-build', 'perfllms_lab_cli_fail_build' );
 	WP_CLI::add_command( 'perfllms-lab live', static fn( array $a ) => perfllms_lab_live( (string) ( $a[0] ?? 'off' ) ) );
 	WP_CLI::add_command( 'perfllms-lab live-md', static fn( array $a ) => perfllms_lab_live_md( (string) ( $a[0] ?? 'off' ) ) );
+	WP_CLI::add_command( 'perfllms-lab live-robots', static fn( array $a ) => perfllms_lab_live_robots( (string) ( $a[0] ?? 'off' ) ) );
 	WP_CLI::add_command( 'perfllms-lab file', static fn( array $a ) => perfllms_lab_file( (string) $a[0], 'on' === ( $a[1] ?? '' ) ) );
 }
 

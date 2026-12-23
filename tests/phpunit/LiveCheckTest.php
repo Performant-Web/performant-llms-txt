@@ -10,8 +10,10 @@ namespace Performant\LlmsTxt\Tests;
 require_once dirname( __DIR__, 2 ) . '/tests/e2e/fixtures/llms-lab.php';
 
 use Performant\LlmsTxt\Core\Events;
+use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\LiveCheck;
+use Performant\LlmsTxt\Robots\Rules;
 use Performant\LlmsTxt\Router;
 use WP_UnitTestCase;
 
@@ -39,10 +41,12 @@ class LiveCheckTest extends WP_UnitTestCase {
 	 * @param string $mode      Lab mode for llms.txt.
 	 * @param array  $seen      Filled with [url, args] pairs.
 	 * @param string $copy_mode Lab mode for the copies.
+	 * @param string $robots_mode Lab mode for robots.txt.
 	 */
-	private function run_with( string $mode, array &$seen = array(), string $copy_mode = 'off' ): array {
+	private function run_with( string $mode, array &$seen = array(), string $copy_mode = 'off', string $robots_mode = 'off' ): array {
 		perfllms_lab_live( $mode );
 		perfllms_lab_live_md( $copy_mode );
+		perfllms_lab_live_robots( $robots_mode );
 		// Recorders from earlier calls hold a reference to their caller's $seen; drop them first.
 		remove_all_filters( 'pre_http_request' );
 		add_filter( 'pre_http_request', 'perfllms_lab_http', 10, 3 );
@@ -233,5 +237,116 @@ class LiveCheckTest extends WP_UnitTestCase {
 	public function test_unknown_feature_is_ignored() {
 		LiveCheck::mark_unchecked( 'nope' );
 		$this->assertNull( State::value( 'live' ) );
+	}
+
+	/**
+	 * Ticks two bots and runs the check with the three lab answers; returns the robots state.
+	 *
+	 * @param string $mode Lab mode for robots.txt.
+	 * @param array  $seen Filled with [url, args] pairs.
+	 * @param string $llms Lab mode for llms.txt.
+	 */
+	private function run_robots( string $mode, array &$seen = array(), string $llms = 'live' ): array {
+		Settings::update( array( 'blocked' => array( 'gptbot', 'claudebot' ) ) );
+		$states = $this->run_with( $llms, $seen, 'off', $mode );
+		return $states['robots'];
+	}
+
+	public function test_three_requests_in_order_and_three_events() {
+		update_option( 'perfllms_md_on', '1' );
+		self::factory()->post->create( array( 'post_title' => 'Listed one' ) );
+		perfllms_lab_live_md( 'live' );
+		$seen = array();
+		Settings::update( array( 'blocked' => array( 'gptbot', 'claudebot' ) ) );
+		perfllms_lab_live_robots( 'live' );
+		perfllms_lab_live( 'live' );
+		remove_all_filters( 'pre_http_request' );
+		add_filter( 'pre_http_request', 'perfllms_lab_http', 10, 3 );
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args, $url ) use ( &$seen ) {
+				$seen[] = $url;
+				return $pre;
+			},
+			1,
+			3
+		);
+		$states = LiveCheck::run();
+		$this->assertCount( 3, $seen );
+		$this->assertSame( home_url( '/llms.txt' ), $seen[0] );
+		$this->assertSame( '.md', substr( $seen[1], -3 ) );
+		$this->assertSame( wp_parse_url( home_url(), PHP_URL_SCHEME ) . '://' . wp_parse_url( home_url(), PHP_URL_HOST ) . '/robots.txt', $seen[2] );
+		$this->assertSame( 'live', $states['llms']['state'] );
+		$this->assertSame( 'live', $states['md']['state'] );
+		$this->assertSame( 'live', $states['robots']['state'] );
+		$events = Events::recent();
+		$this->assertCount( 3, $events );
+		foreach ( $events as $event ) {
+			$this->assertSame( 'http', $event['type'] );
+			$this->assertSame( 'live_check', $event['data']['purpose'] );
+		}
+		perfllms_lab_live_robots( 'off' );
+	}
+
+	public function test_robots_failures_and_missing_carry_the_block() {
+		$cases = array(
+			'timeout'  => array( 'failed', 'timed out' ),
+			'401'      => array( 'failed', '401' ),
+			'no-block' => array( 'missing', '200' ),
+			'404'      => array( 'missing', '404' ),
+		);
+		foreach ( $cases as $mode => $want ) {
+			$robots = $this->run_robots( $mode );
+			$this->assertSame( $want[0], $robots['state'], $mode );
+			$this->assertStringContainsString( $want[1], $robots['detail'], $mode );
+			if ( 'missing' === $want[0] ) {
+				$this->assertSame( 'Another plugin or the server makes robots.txt and leaves these rules out. Add these lines there:', $robots['fix'] );
+				$this->assertSame( Rules::block( array( 'gptbot', 'claudebot' ) ), $robots['block'] );
+			} else {
+				$this->assertSame( '', $robots['block'] );
+			}
+		}
+		$this->assertSame( 'The host asks for a password before WordPress loads.', $this->run_robots( '401' )['fix'] );
+	}
+
+	public function test_second_group_is_live_with_a_detail() {
+		$robots = $this->run_robots( 'second-group' );
+		$this->assertSame( 'live', $robots['state'] );
+		$this->assertSame( 'GPTBot', $robots['detail'] );
+		$this->assertSame( 'robots.txt also has rules for GPTBot from somewhere else. Crawlers combine both.', $robots['fix'] );
+		$this->assertSame( '', $robots['block'] );
+		$this->assertSame( '', $this->run_robots( 'live' )['fix'] );
+	}
+
+	public function test_a_sub_folder_home_is_not_root() {
+		$home = home_url();
+		update_option( 'home', $home . '/blog' );
+		$robots = $this->run_robots( 'no-block' );
+		update_option( 'home', $home );
+		$this->assertSame( 'not_root', $robots['state'] );
+		$this->assertSame( $home . '/robots.txt', $robots['detail'] );
+		$this->assertStringContainsString( $home . '/robots.txt, which this WordPress does not answer', $robots['fix'] );
+		$this->assertNotSame( '', $robots['block'] );
+	}
+
+	public function test_a_robots_file_is_reported_and_left_alone() {
+		perfllms_lab_file( 'robots.txt', true );
+		$path   = LiveCheck::site_folder() . 'robots.txt';
+		$bytes  = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$robots = $this->run_robots( 'no-block' );
+		$this->assertSame( 'file', $robots['state'] );
+		$this->assertSame( $path, $robots['detail'] );
+		$this->assertNotSame( '', $robots['block'] );
+		$this->assertSame( 'live', $this->run_robots( 'live' )['state'] );
+		$this->assertSame( $bytes, file_get_contents( $path ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	}
+
+	public function test_no_bot_ticked_makes_no_robots_request_and_nothing_stored_is_unchecked() {
+		$seen = array();
+		$this->assertSame( 'off', $this->run_with( 'live', $seen, 'off', 'live' )['robots']['state'] );
+		$this->assertCount( 1, $seen );
+		Settings::update( array( 'blocked' => array( 'gptbot' ) ) );
+		delete_option( State::OPTION );
+		$this->assertSame( 'unchecked', LiveCheck::states()['robots']['state'] );
 	}
 }
