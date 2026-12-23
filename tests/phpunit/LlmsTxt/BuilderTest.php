@@ -19,6 +19,7 @@ class BuilderTest extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		delete_option( 'perfllms_settings' );
+		delete_option( 'perfllms_md_on' );
 		update_option( 'blogname', 'Example' );
 		update_option( 'blogdescription', 'Just another site' );
 		$this->set_permalink_structure( '/%postname%/' );
@@ -154,5 +155,37 @@ class BuilderTest extends WP_UnitTestCase {
 		} while ( ! $result['done'] );
 		$this->assertSame( 3, $steps );
 		$this->assertSame( $whole, Builder::finish( $state )['body'] );
+	}
+
+	public function test_copies_on_links_to_the_copy_addresses() {
+		update_option( 'home', 'https://example.test' );
+		update_option( 'siteurl', 'https://example.test' );
+		$this->make( 'page', 'About', '2026-01-02 00:00:00' );
+		$this->make( 'page', 'Contact', '2026-01-01 00:00:00', array( 'post_excerpt' => 'How to reach us' ) );
+		$this->make( 'post', 'Hello world', '2026-01-03 00:00:00' );
+
+		$off = Builder::build();
+		$this->assertFalse( $off['copies'] );
+		$this->assertSame(
+			array( '- [About](https://example.test/about/)', '- [Contact](https://example.test/contact/): How to reach us', '- [Hello world](https://example.test/hello-world/)' ),
+			$this->lines( $off['body'] )
+		);
+
+		update_option( 'perfllms_md_on', '1' );
+		$on = Builder::build();
+		$this->assertTrue( $on['copies'] );
+		$this->assertSame(
+			array( '- [About](https://example.test/about.md)', '- [Contact](https://example.test/contact.md): How to reach us', '- [Hello world](https://example.test/hello-world.md)' ),
+			$this->lines( $on['body'] )
+		);
+	}
+
+	public function test_copies_are_read_once_at_the_start() {
+		$this->make( 'post', 'Hello world', '2026-01-03 00:00:00' );
+		$state = Builder::start();
+		update_option( 'perfllms_md_on', '1' );
+		$record = Builder::finish( Builder::step( $state, PHP_INT_MAX, INF )['state'] );
+		$this->assertFalse( $record['copies'] );
+		$this->assertStringNotContainsString( '.md)', $record['body'] );
 	}
 }

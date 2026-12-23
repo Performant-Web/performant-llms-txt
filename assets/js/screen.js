@@ -52,11 +52,11 @@
 		}
 		return apiFetch( args )
 			.then( function () {
-				// Switched on: wait for the build to end, then check once.
+				// llms.txt or copies switched on: wait for any build to end, then check once.
 				if (
 					data &&
 					data.on === true &&
-					el.dataset.perfllmsRoute === 'llms'
+					[ 'llms', 'markdown' ].includes( el.dataset.perfllmsRoute )
 				) {
 					return checkAfterBuild();
 				}

@@ -42,6 +42,17 @@ final class Rest {
 			)
 		);
 		Base::route(
+			'markdown',
+			'POST',
+			array( self::class, 'markdown' ),
+			array(
+				'on' => array(
+					'type'     => 'boolean',
+					'required' => true,
+				),
+			)
+		);
+		Base::route(
 			'left-out',
 			'POST',
 			array( self::class, 'leave_out' ),
@@ -156,8 +167,8 @@ final class Rest {
 		if ( ! $on ) {
 			return false;
 		}
-		if ( '' === (string) get_option( 'permalink_structure' ) ) {
-			return Base::error( 'perfllms_plain_permalinks', __( 'Settings → Permalinks: choose any structure other than Plain. With Plain, WordPress never receives requests for this address.', 'performant-llms-txt' ), 409 );
+		if ( self::is_plain() ) {
+			return self::plain_error();
 		}
 		if ( null === Store::get() ) {
 			return Base::error( 'perfllms_no_file', __( 'There is no llms.txt yet. Build a preview first.', 'performant-llms-txt' ), 409 );
@@ -192,6 +203,41 @@ final class Rest {
 		update_option( 'perfllms_llms_on', '0' );
 		LiveCheck::mark_unchecked( 'llms' );
 		Jobs::sync_refresh();
+	}
+
+	/**
+	 * POST /markdown: the Markdown copies switch (SPEC F4). Builds when llms.txt is on, since its links change.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function markdown( WP_REST_Request $request ) {
+		$on    = (bool) $request['on'];
+		$is_on = '1' === (string) get_option( 'perfllms_md_on' );
+		if ( $is_on === $on ) {
+			return new WP_REST_Response( array( 'on' => $on ) );
+		}
+		if ( $on && self::is_plain() ) {
+			return self::plain_error();
+		}
+		update_option( 'perfllms_md_on', $on ? '1' : '0', true );
+		LiveCheck::mark_unchecked( 'md' );
+		Jobs::sync_refresh();
+		return self::answer( array( 'on' => $on ), '1' === (string) get_option( 'perfllms_llms_on' ) );
+	}
+
+	/**
+	 * Whether permalinks are Plain, so WordPress never sees our addresses.
+	 */
+	private static function is_plain(): bool {
+		return '' === (string) get_option( 'permalink_structure' );
+	}
+
+	/**
+	 * The refusal for a switch while permalinks are Plain (SPEC F3).
+	 */
+	private static function plain_error(): WP_Error {
+		return Base::error( 'perfllms_plain_permalinks', __( 'Settings → Permalinks: choose any structure other than Plain. With Plain, WordPress never receives requests for this address.', 'performant-llms-txt' ), 409 );
 	}
 
 	/**

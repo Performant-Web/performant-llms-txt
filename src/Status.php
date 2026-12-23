@@ -44,8 +44,9 @@ final class Status {
 			);
 		}
 
-		$on = '1' === (string) get_option( 'perfllms_llms_on' );
-		if ( $on && '' === (string) get_option( 'permalink_structure' ) ) {
+		$on    = '1' === (string) get_option( 'perfllms_llms_on' );
+		$md_on = '1' === (string) get_option( 'perfllms_md_on' );
+		if ( ( $on || $md_on ) && '' === (string) get_option( 'permalink_structure' ) ) {
 			return self::line(
 				'red',
 				__( 'Permalinks are set to Plain, so WordPress never receives requests for llms.txt or .md addresses.', 'performant-llms-txt' ),
@@ -59,18 +60,35 @@ final class Status {
 			return self::build_failed_line( $build_error, ! empty( $record['held'] ) );
 		}
 
-		$live = $on ? LiveCheck::stored( 'llms' ) : array(
-			'state'  => '',
-			'detail' => '',
+		$live = array(
+			'llms' => $on ? LiveCheck::stored( 'llms' ) : self::off(),
+			'md'   => $md_on ? LiveCheck::states()['md'] : self::off(),
 		);
-		if ( in_array( $live['state'], array( 'file', 'other', 'not_found', 'failed' ), true ) ) {
-			return self::line(
-				'amber',
-				/* translators: %s: the state as shown, e.g. Not reachable. */
-				sprintf( __( 'llms.txt is not live: %s.', 'performant-llms-txt' ), LiveCheck::label( $live['state'] ) ),
-				LiveCheck::fix( 'llms', $live['state'], $live['detail'] ),
-				'not_live'
-			);
+		return self::live_line( $live, $record ) ?? self::quiet_line( $on, $md_on, $live, $record );
+	}
+
+	/**
+	 * The amber lines from not live to unchecked, in SPEC F8's order, or null when none applies.
+	 *
+	 * @param array<string,array<string,mixed>> $live   The llms and md states ('' when off).
+	 * @param array<string,mixed>|null          $record The stored file.
+	 * @return array{colour:string,text:string,fix:string,guide:string}|null
+	 */
+	private static function live_line( array $live, ?array $record ): ?array {
+		$names = array(
+			'llms' => __( 'llms.txt', 'performant-llms-txt' ),
+			'md'   => __( 'Markdown copies', 'performant-llms-txt' ),
+		);
+		foreach ( $live as $feature => $one ) {
+			if ( in_array( $one['state'], array( 'file', 'other', 'not_found', 'failed' ), true ) ) {
+				return self::line(
+					'amber',
+					/* translators: 1: the feature, llms.txt or Markdown copies, 2: the state as shown, e.g. Not reachable. */
+					sprintf( __( '%1$s is not live: %2$s.', 'performant-llms-txt' ), $names[ $feature ], LiveCheck::label( $one['state'] ) ),
+					LiveCheck::fix( $feature, $one['state'], (string) $one['detail'] ),
+					'not_live'
+				);
+			}
 		}
 
 		if ( null !== $record && ! empty( $record['capped'] ) ) {
@@ -83,7 +101,7 @@ final class Status {
 			);
 		}
 
-		if ( $on && null !== $record && 0 === (int) ( $record['total'] ?? 0 ) ) {
+		if ( '' !== $live['llms']['state'] && null !== $record && 0 === (int) ( $record['total'] ?? 0 ) ) {
 			return self::line(
 				'amber',
 				__( 'llms.txt lists no page.', 'performant-llms-txt' ),
@@ -92,7 +110,16 @@ final class Status {
 			);
 		}
 
-		if ( $on && 'unchecked' === $live['state'] ) {
+		if ( 'empty' === $live['md']['state'] ) {
+			return self::line(
+				'amber',
+				__( 'Markdown copies are on, but no page is listed.', 'performant-llms-txt' ),
+				LiveCheck::fix( 'md', 'empty', '' ),
+				'md_empty'
+			);
+		}
+
+		if ( 'unchecked' === $live['llms']['state'] || 'unchecked' === $live['md']['state'] ) {
 			return self::line(
 				'amber',
 				__( 'Not checked since the last change.', 'performant-llms-txt' ),
@@ -100,23 +127,39 @@ final class Status {
 				'unchecked'
 			);
 		}
+		return null;
+	}
 
-		if ( $on && 'live' === $live['state'] ) {
-			$total = (int) ( $record['total'] ?? 0 );
-			return self::line(
-				'green',
-				sprintf(
+	/**
+	 * Green when every feature that is on is live, else grey.
+	 *
+	 * @param bool                              $on     Whether llms.txt is on.
+	 * @param bool                              $md_on  Whether Markdown copies are on.
+	 * @param array<string,array<string,mixed>> $live   The llms and md states ('' when off).
+	 * @param array<string,mixed>|null          $record The stored file.
+	 * @return array{colour:string,text:string,fix:string,guide:string}
+	 */
+	private static function quiet_line( bool $on, bool $md_on, array $live, ?array $record ): array {
+		$llms_live = ! $on || 'live' === $live['llms']['state'];
+		$md_live   = ! $md_on || 'live' === $live['md']['state'];
+		if ( ( $on || $md_on ) && $llms_live && $md_live ) {
+			$sentences = array();
+			if ( $on ) {
+				$total       = (int) ( $record['total'] ?? 0 );
+				$sentences[] = sprintf(
 					/* translators: 1: number of pages, 2: the date the file was built. */
 					_n( 'llms.txt is live with %1$s page, built %2$s.', 'llms.txt is live with %1$s pages, built %2$s.', $total, 'performant-llms-txt' ),
 					number_format_i18n( $total ),
 					(string) wp_date( (string) get_option( 'date_format' ), (int) ( $record['built'] ?? 0 ) )
-				),
-				'',
-				'live'
-			);
+				);
+			}
+			if ( $md_on ) {
+				$sentences[] = __( 'Markdown copies are live.', 'performant-llms-txt' );
+			}
+			return self::line( 'green', implode( ' ', $sentences ), '', 'live' );
 		}
 
-		if ( $on ) {
+		if ( $on || $md_on ) {
 			return self::line( 'grey', __( 'llms.txt is on.', 'performant-llms-txt' ), '', 'on' );
 		}
 
@@ -125,6 +168,18 @@ final class Status {
 			__( 'Nothing is published yet. Build a preview of llms.txt, or choose which AI bots may crawl.', 'performant-llms-txt' ),
 			'',
 			'nothing'
+		);
+	}
+
+	/**
+	 * The state of a feature that is off: no line applies to it.
+	 *
+	 * @return array{state:string,detail:string}
+	 */
+	private static function off(): array {
+		return array(
+			'state'  => '',
+			'detail' => '',
 		);
 	}
 
