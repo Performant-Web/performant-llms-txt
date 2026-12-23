@@ -46,15 +46,16 @@ final class SeoPlugins {
 	public static function description( WP_Post $post ): string {
 		$keys = array();
 		if ( self::yoast() ) {
-			$keys[] = array( '_yoast_wpseo_metadesc', '%%' );
+			$keys[] = array( '_yoast_wpseo_metadesc', '/%%/' );
 		}
 		if ( self::rankmath() ) {
-			$keys[] = array( 'rank_math_description', '%' );
+			// Rank Math's variables are %name%; a lone % in a hand-written description is plain text.
+			$keys[] = array( 'rank_math_description', '/%[A-Za-z0-9_]+%/' );
 		}
 		foreach ( $keys as $key ) {
 			$value = get_post_meta( $post->ID, $key[0], true );
 			// A replacement variable would be built from the post's content (F2 step 4): not used.
-			if ( is_string( $value ) && '' !== trim( $value ) && false === strpos( $value, $key[1] ) ) {
+			if ( is_string( $value ) && '' !== trim( $value ) && ! preg_match( $key[1], $value ) ) {
 				return $value;
 			}
 		}

@@ -16,6 +16,13 @@ use WP_UnitTestCase;
  */
 class SeoPluginsTest extends WP_UnitTestCase {
 
+	/**
+	 * Post meta queries counted by count_postmeta_query().
+	 *
+	 * @var int
+	 */
+	private $postmeta_queries = 0;
+
 	private function post( array $meta = array() ): \WP_Post {
 		$id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
 		foreach ( $meta as $key => $value ) {
@@ -83,6 +90,78 @@ class SeoPluginsTest extends WP_UnitTestCase {
 		$this->assertFalse( SeoPlugins::noindex( $this->post() ) );
 		$this->assertSame( 'Plain words.', SeoPlugins::description( $this->post( array( 'rank_math_description' => 'Plain words.' ) ) ) );
 		$this->assertSame( '', SeoPlugins::description( $this->post( array( 'rank_math_description' => '%excerpt%' ) ) ) );
+		$this->assertSame( '', SeoPlugins::description( $this->post( array( 'rank_math_description' => '%excerpt% from us' ) ) ) );
+		$this->assertSame( 'Save 50% on all plans.', SeoPlugins::description( $this->post( array( 'rank_math_description' => 'Save 50% on all plans.' ) ) ) );
+		$this->assertSame( '50% off, 20% more', SeoPlugins::description( $this->post( array( 'rank_math_description' => '50% off, 20% more' ) ) ) );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_rank_math_reason_and_batch() {
+		define( 'RANK_MATH_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$ids = array();
+		for ( $i = 0; $i < 3; $i++ ) {
+			$ids[] = $this->post()->ID;
+		}
+		update_post_meta( $ids[0], 'rank_math_robots', array( 'noindex' ) );
+		$this->assertSame( 'noindex', Listed::reason( get_post( $ids[0] ) ) );
+		$this->assertCount( 2, Listed::batch( 'post', 1 )['posts'] );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_batch_of_200_with_yoast_adds_at_most_one_query() {
+		define( 'WPSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->create_posts( 200 );
+		$this->assertLessThanOrEqual( 1, $this->postmeta_queries_in_batch() );
+	}
+
+	/**
+	 * With neither plugin the batch must not prime post meta at all.
+	 */
+	public function test_batch_with_no_plugin_adds_no_postmeta_query() {
+		$this->create_posts( 200 );
+		$this->assertSame( 'none', SeoPlugins::detected() );
+		$this->assertSame( 0, $this->postmeta_queries_in_batch() );
+	}
+
+	private function create_posts( int $count ): void {
+		for ( $i = 0; $i < $count; $i++ ) {
+			$this->post();
+		}
+	}
+
+	/**
+	 * Counts the post meta queries one batch makes, after the object cache is cleared.
+	 */
+	private function postmeta_queries_in_batch(): int {
+		// A named method, not a closure: process isolation cannot serialize closures left in the hooks.
+		$this->postmeta_queries = 0;
+		wp_cache_flush();
+		add_filter( 'query', array( $this, 'count_postmeta_query' ) );
+		Listed::batch( 'post', 1 );
+		remove_filter( 'query', array( $this, 'count_postmeta_query' ) );
+		return $this->postmeta_queries;
+	}
+
+	/**
+	 * Counts the queries that touch post meta.
+	 *
+	 * @param string $sql The query.
+	 */
+	public function count_postmeta_query( $sql ) {
+		if ( false !== strpos( $sql, 'postmeta' ) ) {
+			++$this->postmeta_queries;
+		}
+		return $sql;
 	}
 
 	/**
@@ -129,17 +208,6 @@ class SeoPluginsTest extends WP_UnitTestCase {
 		$this->assertSame( 'noindex', Listed::reason( get_post( $ids[0] ) ) );
 		$this->assertCount( 2, Listed::batch( 'post', 1 )['posts'] );
 
-		$meta = 0;
-		$tap  = function ( $sql ) use ( &$meta ) {
-			if ( false !== strpos( $sql, 'postmeta' ) ) {
-				++$meta;
-			}
-			return $sql;
-		};
-		wp_cache_flush();
-		add_filter( 'query', $tap );
-		Listed::batch( 'post', 1 );
-		remove_filter( 'query', $tap );
-		$this->assertLessThanOrEqual( 1, $meta );
+		$this->assertLessThanOrEqual( 1, $this->postmeta_queries_in_batch() );
 	}
 }
