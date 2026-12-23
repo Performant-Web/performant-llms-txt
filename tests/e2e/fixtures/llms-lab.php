@@ -332,7 +332,8 @@ function perfllms_lab_http( $pre, $args, $url ) {
 	};
 	switch ( $mode ) {
 		case 'live':
-			return $answer( 200, array( 'x-performant-llms' => 'llms' ), (string) get_option( 'perfllms_file', '' ) );
+			$file = get_option( 'perfllms_file', array() );
+			return $answer( 200, array( 'x-performant-llms' => 'llms' ), is_array( $file ) ? (string) ( $file['body'] ?? '' ) : '' );
 		case 'no-header':
 			return $answer( 200 );
 		case 'redirect':

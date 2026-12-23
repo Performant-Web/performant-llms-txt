@@ -11,6 +11,7 @@ import { setPluginStatus } from '../utils/main-flow';
 const REST: string[] = [
 	'/performant-llms/v1/build',
 	'/performant-llms/v1/build/cancel',
+	'/performant-llms/v1/check',
 	'/performant-llms/v1/left-out',
 	'/performant-llms/v1/left-out/(?P<id>\\d+)',
 	'/performant-llms/v1/llms',

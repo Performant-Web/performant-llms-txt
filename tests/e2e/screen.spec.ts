@@ -1,5 +1,6 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { forgetOurOptions, runJobQueue, wpCli } from './utils/debug-log';
+import { lab } from './utils/lab';
 import { setPluginStatus } from './utils/main-flow';
 
 // The screen's main flow (F2, F8): the empty state, Build preview, Rebuild now, Keep data.
@@ -83,17 +84,19 @@ test.describe( 'Screen', () => {
 
 	test( 'publishes llms.txt with the switch and unpublishes it', async ( { admin, page, request } ) => {
 		test.setTimeout( 240_000 );
+		// The check that follows the switch asks the site for its own llms.txt; the lab answers it.
+		lab( 'on' );
 		await admin.visitAdminPage( SCREEN );
 		await page.getByRole( 'button', { name: 'Build preview' } ).click();
 		await untilBuilt( () => page.getByRole( 'textbox', { name: 'llms.txt' } ).isVisible() );
 		const body = await page.getByRole( 'textbox', { name: 'llms.txt' } ).inputValue();
 
+		wpCli( 'option update perfllms_lab_live live' );
 		const publish = page.getByLabel( 'Publish llms.txt at' );
 		await expect( publish ).not.toBeChecked();
 		await publish.check();
-		await expect( page.locator( '[data-perfllms-progress]' ) ).toBeVisible( { timeout: 30_000 } );
-		await untilBuilt( async () => ( ( await page.locator( '[data-perfllms-notice]' ).textContent() ) ?? '' ).includes( 'Not checked since the last change.' ) );
-		await expect( page.locator( '[data-perfllms-notice]' ) ).toHaveAttribute( 'data-perfllms-notice', 'amber' );
+		await untilBuilt( async () => ( ( await page.locator( '[data-perfllms-notice]' ).first().textContent() ) ?? '' ).includes( 'llms.txt is live with' ) );
+		await expect( page.locator( '[data-perfllms-notice]' ).first() ).toHaveAttribute( 'data-perfllms-notice', 'green' );
 
 		// The file is held until the build that the switch started ends.
 		await expect
@@ -111,5 +114,6 @@ test.describe( 'Screen', () => {
 			.poll( async () => ( await request.get( '/llms.txt', { headers: { Cookie: '' } } ) ).status(), { timeout: 60_000, intervals: [ 2_000 ] } )
 			.toBe( 404 );
 		wpCli( 'option delete perfllms_file' );
+		lab( 'off' );
 	} );
 } );

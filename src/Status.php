@@ -59,6 +59,20 @@ final class Status {
 			return self::build_failed_line( $build_error, ! empty( $record['held'] ) );
 		}
 
+		$live = $on ? LiveCheck::stored( 'llms' ) : array(
+			'state'  => '',
+			'detail' => '',
+		);
+		if ( in_array( $live['state'], array( 'file', 'other', 'not_found', 'failed' ), true ) ) {
+			return self::line(
+				'amber',
+				/* translators: %s: the state as shown, e.g. Not reachable. */
+				sprintf( __( 'llms.txt is not live: %s.', 'performant-llms-txt' ), LiveCheck::label( $live['state'] ) ),
+				LiveCheck::fix( 'llms', $live['state'], $live['detail'] ),
+				'not_live'
+			);
+		}
+
 		if ( null !== $record && ! empty( $record['capped'] ) ) {
 			return self::line(
 				'amber',
@@ -78,12 +92,27 @@ final class Status {
 			);
 		}
 
-		if ( $on && 'unchecked' === LiveCheck::stored( 'llms' )['state'] ) {
+		if ( $on && 'unchecked' === $live['state'] ) {
 			return self::line(
 				'amber',
 				__( 'Not checked since the last change.', 'performant-llms-txt' ),
 				__( 'Check live files', 'performant-llms-txt' ),
 				'unchecked'
+			);
+		}
+
+		if ( $on && 'live' === $live['state'] ) {
+			$total = (int) ( $record['total'] ?? 0 );
+			return self::line(
+				'green',
+				sprintf(
+					/* translators: 1: number of pages, 2: the date the file was built. */
+					_n( 'llms.txt is live with %1$s page, built %2$s.', 'llms.txt is live with %1$s pages, built %2$s.', $total, 'performant-llms-txt' ),
+					number_format_i18n( $total ),
+					(string) wp_date( (string) get_option( 'date_format' ), (int) ( $record['built'] ?? 0 ) )
+				),
+				'',
+				'live'
 			);
 		}
 
