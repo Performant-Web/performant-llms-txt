@@ -63,4 +63,15 @@ $perfllms_done    = (int) ( $view['build']['progress']['done'] ?? 0 );
 		</label>
 		<span class="perfllms-error" role="alert"></span>
 	</p>
+	<details class="perfllms-diagnostics">
+		<summary><?php esc_html_e( 'Copy diagnostics', 'performant-llms-txt' ); ?></summary>
+		<p>
+			<label class="screen-reader-text" for="perfllms-diagnostics-text"><?php esc_html_e( 'Diagnostics', 'performant-llms-txt' ); ?></label>
+			<textarea id="perfllms-diagnostics-text" readonly rows="12" class="large-text code"><?php echo esc_textarea( $view['diagnostics'] ); ?></textarea>
+		</p>
+		<p>
+			<button type="button" class="button" data-perfllms-copy hidden><?php esc_html_e( 'Copy', 'performant-llms-txt' ); ?></button>
+			<span class="perfllms-copied" aria-live="polite"></span>
+		</p>
+	</details>
 </div>

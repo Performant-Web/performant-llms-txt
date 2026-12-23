@@ -124,6 +124,18 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Nothing is published yet.', $html );
 	}
 
+	public function test_every_tab_has_the_copy_diagnostics_foot() {
+		foreach ( array( 'llms', 'markdown', 'bots', 'reads' ) as $tab ) {
+			$_GET['tab'] = $tab;
+			ob_start();
+			Screen::render();
+			$html = (string) ob_get_clean();
+			$this->assertStringContainsString( 'Copy diagnostics</summary>', $html );
+			$this->assertMatchesRegularExpression( '/<textarea[^>]* readonly[^>]*>### Environment/', $html );
+		}
+		unset( $_GET['tab'] );
+	}
+
 	public function test_a_visit_clears_table_error() {
 		State::update( array( 'table_error' => 'Table is full' ) );
 		Screen::visit();

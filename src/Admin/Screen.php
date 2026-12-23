@@ -7,6 +7,7 @@
 
 namespace Performant\LlmsTxt\Admin;
 
+use Performant\LlmsTxt\Core\Diagnostics;
 use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\Bots;
@@ -114,20 +115,27 @@ final class Screen {
 	 * Print the screen.
 	 */
 	public static function render(): void {
+		// One read for the options every tab and the diagnostics foot need, rather than one query each.
+		Diagnostics::prime_options(
+			array( 'perfllms_llms_on', 'perfllms_md_on', 'perfllms_job_build', 'perfllms_db_version', State::OPTION, Settings::OPTION, Store::OPTION )
+		);
 		$tabs = self::tabs();
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read-only tab choice.
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'llms';
 		if ( ! isset( $tabs[ $tab ] ) ) {
 			$tab = 'llms';
 		}
-		$view = array(
-			'header'   => Status::header(),
-			'build'    => Jobs::build_status(),
-			'tabs'     => $tabs,
-			'tab'      => $tab,
-			'base_url' => admin_url( 'options-general.php?page=' . self::SLUG ),
-			'record'   => Store::get(),
-			'keep'     => (bool) Settings::value( 'keep_data' ),
+		$states = LiveCheck::states();
+		$header = Status::header( $states );
+		$view   = array(
+			'header'      => $header,
+			'build'       => Jobs::build_status(),
+			'tabs'        => $tabs,
+			'tab'         => $tab,
+			'base_url'    => admin_url( 'options-general.php?page=' . self::SLUG ),
+			'record'      => Store::get(),
+			'keep'        => (bool) Settings::value( 'keep_data' ),
+			'diagnostics' => Status::diagnostics_text( $states, $header ),
 		);
 		if ( 'llms' === $tab ) {
 			$view['settings'] = self::settings_data();

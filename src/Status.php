@@ -7,6 +7,8 @@
 
 namespace Performant\LlmsTxt;
 
+use Performant\LlmsTxt\Core\Diagnostics;
+use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\LlmsTxt\Store;
 use Performant\LlmsTxt\Robots\Rules;
@@ -28,9 +30,10 @@ final class Status {
 	 *
 	 * Reads the state and the stored file once each. Grey is the fallback, so there is always a line.
 	 *
-	 * @return array{colour:string,text:string,fix:string,guide:string}
+	 * @param array<string,array<string,mixed>>|null $states The live states when the caller has them, to save a second read.
+	 * @return array{colour:string,text:string,fix:string,guide:string,key:string}
 	 */
-	public static function header(): array {
+	public static function header( ?array $states = null ): array {
 		$state  = State::get();
 		$record = Store::get();
 
@@ -61,7 +64,7 @@ final class Status {
 			return self::build_failed_line( $build_error, ! empty( $record['held'] ) );
 		}
 
-		$states = LiveCheck::states();
+		$states = $states ?? LiveCheck::states();
 		$bots   = count( Rules::keys() );
 		$live   = array(
 			'llms'   => $on ? LiveCheck::stored( 'llms' ) : self::off(),
@@ -72,11 +75,119 @@ final class Status {
 	}
 
 	/**
+	 * The diagnostics block's Plugin fields (SPEC F8, CORE C8), label to value. Nothing that could hold an address,
+	 * a path, a title or the summary's text: counts, keys, times and yes/no only.
+	 *
+	 * @param array<string,array<string,mixed>>|null $states The live states, when the caller has them.
+	 * @param array<string,string>|null              $header The header, when the caller has it.
+	 * @return array<string,string>
+	 */
+	public static function diagnostics( ?array $states = null, ?array $header = null ): array {
+		$settings = Settings::get();
+		$blocked  = array_map( 'strval', (array) $settings['blocked'] );
+		$record   = Store::get();
+		$states   = $states ?? LiveCheck::states();
+		$header   = $header ?? self::header( $states );
+		$fields   = array(
+			'Plugin version'  => PERFLLMS_VERSION,
+			'DB version'      => (string) get_option( 'perfllms_db_version', '' ),
+			'llms.txt'        => self::on_off( '1' === (string) get_option( 'perfllms_llms_on' ) ),
+			'Markdown copies' => self::on_off( '1' === (string) get_option( 'perfllms_md_on' ) ),
+			'AI bot rules'    => self::on_off( (bool) $blocked ),
+		);
+		foreach ( $states as $feature => $one ) {
+			$time = $one['time'];
+			$name = 'md' === $feature ? 'markdown' : $feature;
+
+			$fields[ 'Live ' . $name ] = $one['state'] . ', ' . ( $time ? gmdate( 'Y-m-d\TH:i:s\Z', $time ) : 'never' );
+		}
+		if ( null === $record ) {
+			$fields['File'] = 'no file built';
+		} else {
+			$fields['File entries']     = (string) (int) ( $record['total'] ?? 0 );
+			$fields['File built UTC']   = gmdate( 'Y-m-d\TH:i:s\Z', (int) ( $record['built'] ?? 0 ) );
+			$fields['File cap reached'] = Diagnostics::yes_no( ! empty( $record['capped'] ) );
+		}
+		return $fields + array(
+			'Post types'                => implode( ', ', array_map( 'strval', (array) $settings['types'] ) ),
+			'Left-out pages'            => (string) count( (array) $settings['left_out'] ),
+			'Ticked bots'               => $blocked ? implode( ', ', $blocked ) : 'none',
+			'Read rows'                 => self::read_rows(),
+			'Permalinks Plain'          => Diagnostics::yes_no( '' === (string) get_option( 'permalink_structure' ) ),
+			'SEO plugin'                => SeoPlugins::detected(),
+			'llms.txt in site folder'   => Diagnostics::yes_no( null !== LiveCheck::file_in_way( 'llms.txt' ) ),
+			'robots.txt in site folder' => Diagnostics::yes_no( null !== LiveCheck::file_in_way( 'robots.txt' ) ),
+			'Keep data'                 => self::on_off( (bool) $settings['keep_data'] ),
+			'Summary set'               => Diagnostics::yes_no( '' !== (string) $settings['summary'] ),
+			'Status'                    => $header['colour'] . ' ' . $header['key'],
+		);
+	}
+
+	/**
+	 * The whole block, as the screen's foot shows it.
+	 *
+	 * @param array<string,array<string,mixed>>|null $states The live states, when the caller has them.
+	 * @param array<string,string>|null              $header The header, when the caller has it.
+	 */
+	public static function diagnostics_text( ?array $states = null, ?array $header = null ): string {
+		return Diagnostics::text( self::diagnostics( $states, $header ), Jobs::REFRESH );
+	}
+
+	/**
+	 * Site Health → Info: add our section (the Plugin fields).
+	 *
+	 * @param mixed $info The sections so far.
+	 * @return mixed
+	 */
+	public static function debug_information( $info ) {
+		if ( ! is_array( $info ) ) {
+			return $info;
+		}
+		$fields = array();
+		foreach ( self::diagnostics() as $label => $value ) {
+			$fields[ sanitize_key( str_replace( ' ', '_', $label ) ) ] = array(
+				'label' => $label,
+				'value' => $value,
+			);
+		}
+		$info['performant-llms-txt'] = array(
+			'label'  => __( 'Performant LLMs.txt', 'performant-llms-txt' ),
+			'fields' => $fields,
+		);
+		return $info;
+	}
+
+	/**
+	 * Rows in this site's reads table, or why there is no count (no query is made then).
+	 */
+	private static function read_rows(): string {
+		$error = (string) State::value( 'table_error', '' );
+		if ( '' !== $error ) {
+			return 'table missing: ' . $error;
+		}
+		global $wpdb;
+		$table = $wpdb->prefix . Lifecycle::TABLE;
+		$quiet = $wpdb->suppress_errors( true );
+		$count = $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" ); // phpcs:ignore WordPress.DB
+		$wpdb->suppress_errors( $quiet );
+		return null === $count ? 'table missing' : (string) (int) $count;
+	}
+
+	/**
+	 * On or off.
+	 *
+	 * @param bool $value The fact.
+	 */
+	private static function on_off( bool $value ): string {
+		return $value ? 'on' : 'off';
+	}
+
+	/**
 	 * The amber lines from not live to unchecked, in SPEC F8's order, or null when none applies.
 	 *
 	 * @param array<string,array<string,mixed>> $live   The llms, md and robots states ('' when off).
 	 * @param array<string,mixed>|null          $record The stored file.
-	 * @return array{colour:string,text:string,fix:string,guide:string}|null
+	 * @return array{colour:string,text:string,fix:string,guide:string,key:string}|null
 	 */
 	private static function live_line( array $live, ?array $record ): ?array {
 		$names = array(
@@ -148,7 +259,7 @@ final class Status {
 	 * @param int                               $bots   How many AI bots are asked to stay away.
 	 * @param array<string,array<string,mixed>> $live   The llms, md and robots states ('' when off).
 	 * @param array<string,mixed>|null          $record The stored file.
-	 * @return array{colour:string,text:string,fix:string,guide:string}
+	 * @return array{colour:string,text:string,fix:string,guide:string,key:string}
 	 */
 	private static function quiet_line( bool $on, bool $md_on, int $bots, array $live, ?array $record ): array {
 		$llms_live = ! $on || 'live' === $live['llms']['state'];
@@ -207,7 +318,7 @@ final class Status {
 	 *
 	 * @param string $error  The build error.
 	 * @param bool   $held   Whether the stored file is held.
-	 * @return array{colour:string,text:string,fix:string,guide:string}
+	 * @return array{colour:string,text:string,fix:string,guide:string,key:string}
 	 */
 	private static function build_failed_line( string $error, bool $held ): array {
 		if ( $held ) {
@@ -234,7 +345,7 @@ final class Status {
 	 * @param string $text   The sentence.
 	 * @param string $fix    The fix, or an empty string.
 	 * @param string $key    The line's key in GUIDES.
-	 * @return array{colour:string,text:string,fix:string,guide:string}
+	 * @return array{colour:string,text:string,fix:string,guide:string,key:string}
 	 */
 	private static function line( string $colour, string $text, string $fix, string $key ): array {
 		// The map is empty today; the typed copy stops PHPStan reading it as a fixed empty array.
@@ -249,6 +360,7 @@ final class Status {
 			'text'   => $text,
 			'fix'    => $fix,
 			'guide'  => $guides[ $key ] ?? '',
+			'key'    => $key,
 		);
 	}
 }
