@@ -76,7 +76,60 @@
 			);
 	}
 
+	function saveBots( btn ) {
+		const label = btn.textContent;
+		const box = btn.parentNode.querySelector( '.perfllms-error' );
+		const ticked = Array.from(
+			document.querySelectorAll( 'input[data-perfllms-bot]:checked' )
+		).map( ( input ) => input.value );
+		const before = btn.dataset.perfllmsTicked || '';
+		btn.disabled = true;
+		box.textContent = '';
+		apiFetch( {
+			path: NS + 'bots',
+			method: 'POST',
+			data: { blocked: ticked },
+		} )
+			.then( function () {
+				// The ticks changed: check robots.txt once (SPEC F6).
+				if ( before !== ticked.join( ',' ) ) {
+					return apiFetch( {
+						path: NS + 'check',
+						method: 'POST',
+					} ).catch( function () {} );
+				}
+			} )
+			.then(
+				function () {
+					window.location.reload();
+				},
+				function ( error ) {
+					btn.disabled = false;
+					btn.textContent = label;
+					box.textContent = ( error && error.message ) || '';
+				}
+			);
+	}
+
 	document.addEventListener( 'click', function ( event ) {
+		const group = event.target.closest( 'button[data-perfllms-group]' );
+		if ( group ) {
+			document
+				.querySelectorAll(
+					'input[data-perfllms-bot][data-perfllms-group="' +
+						group.dataset.perfllmsGroup +
+						'"]'
+				)
+				.forEach( function ( input ) {
+					input.checked = group.dataset.perfllmsTick === '1';
+				} );
+			return;
+		}
+		const save = event.target.closest( 'button[data-perfllms-save-bots]' );
+		if ( save ) {
+			saveBots( save );
+			return;
+		}
 		const el = event.target.closest( 'button[data-perfllms-route]' );
 		if ( el ) {
 			send( el );

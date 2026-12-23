@@ -61,7 +61,7 @@ class MarkdownTabTest extends WP_UnitTestCase {
 	}
 
 	public function test_tab_comes_after_llms() {
-		$this->assertSame( array( 'llms', 'markdown', 'reads' ), array_keys( Screen::tabs() ) );
+		$this->assertSame( array( 'llms', 'markdown', 'bots', 'reads' ), array_keys( Screen::tabs() ) );
 		$this->assertSame( 'Markdown copies', Screen::tabs()['markdown'] );
 	}
 
