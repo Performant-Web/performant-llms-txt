@@ -9,6 +9,8 @@ namespace Performant\LlmsTxt\Tests;
 
 use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\Lifecycle;
+use Performant\LlmsTxt\LiveCheck;
+use Performant\LlmsTxt\LlmsTxt\Store;
 use WP_UnitTestCase;
 
 /**
@@ -191,5 +193,31 @@ class LifecycleTest extends WP_UnitTestCase {
 		switch_to_blog( $id2 );
 		$this->assertFalse( $this->exists( $GLOBALS['wpdb']->prefix ) );
 		restore_current_blog();
+	}
+
+	public function test_reactivation_with_the_switch_on_holds_flags_and_schedules() {
+		update_option( 'perfllms_llms_on', '1' );
+		Store::replace(
+			array(
+				'body'  => '# S',
+				'total' => 1,
+			)
+		);
+		Lifecycle::activate();
+		$this->assertTrue( Store::get()['held'] );
+		$this->assertTrue( Store::is_stale() );
+		foreach ( array( 'llms', 'md', 'robots' ) as $feature ) {
+			$this->assertSame( 'unchecked', LiveCheck::stored( $feature )['state'] );
+		}
+		$this->assertNotFalse( wp_next_scheduled( 'perfllms_refresh' ) );
+		wp_clear_scheduled_hook( 'perfllms_refresh' );
+		delete_option( Store::OPTION );
+	}
+
+	public function test_first_activation_does_none_of_it() {
+		Lifecycle::activate();
+		$this->assertNull( State::value( 'live' ) );
+		$this->assertFalse( wp_next_scheduled( 'perfllms_refresh' ) );
+		$this->assertFalse( Store::is_stale() );
 	}
 }

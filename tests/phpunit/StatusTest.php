@@ -21,6 +21,7 @@ class StatusTest extends WP_UnitTestCase {
 		parent::set_up();
 		delete_option( Store::OPTION );
 		delete_option( State::OPTION );
+		delete_option( 'perfllms_llms_on' );
 		remove_all_filters( 'perfllms_max_links' );
 	}
 
@@ -130,5 +131,50 @@ class StatusTest extends WP_UnitTestCase {
 		foreach ( Status::GUIDES as $url ) {
 			$this->assertSame( 'performantweb.com', wp_parse_url( $url, PHP_URL_HOST ) );
 		}
+	}
+
+	private function on( int $total = 2 ): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'perfllms_llms_on', '1' );
+		Store::replace(
+			array(
+				'body'  => '# S',
+				'total' => $total,
+			)
+		);
+	}
+
+	public function test_plain_permalinks_line_is_red_and_outranks_a_failed_build() {
+		$this->on();
+		$this->set_permalink_structure( '' );
+		State::update( array( 'build_error' => 'boom' ) );
+		$line = Status::header();
+		$this->assertSame( 'red', $line['colour'] );
+		$this->assertSame( 'Permalinks are set to Plain, so WordPress never receives requests for llms.txt or .md addresses.', $line['text'] );
+		$this->assertSame( 'Settings → Permalinks: choose any structure other than Plain', $line['fix'] );
+	}
+
+	public function test_lists_no_page_is_amber_and_outranks_unchecked() {
+		$this->on( 0 );
+		$line = Status::header();
+		$this->assertSame( 'amber', $line['colour'] );
+		$this->assertSame( 'llms.txt lists no page.', $line['text'] );
+		$this->assertSame( 'Choose post types on this tab, or publish a page.', $line['fix'] );
+	}
+
+	public function test_unchecked_is_amber() {
+		$this->on();
+		$line = Status::header();
+		$this->assertSame( 'amber', $line['colour'] );
+		$this->assertSame( 'Not checked since the last change.', $line['text'] );
+		$this->assertSame( 'Check live files', $line['fix'] );
+	}
+
+	public function test_with_llms_off_neither_line_shows_and_the_header_is_grey() {
+		$this->on( 0 );
+		update_option( 'perfllms_llms_on', '0' );
+		$this->assertSame( 'grey', Status::header()['colour'] );
+		$this->set_permalink_structure( '' );
+		$this->assertSame( 'grey', Status::header()['colour'] );
 	}
 }

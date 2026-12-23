@@ -9,6 +9,7 @@ namespace Performant\LlmsTxt;
 
 use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Core\State;
+use Performant\LlmsTxt\LlmsTxt\Store;
 
 /**
  * Owns the registry of everything the plugin creates, and removes it.
@@ -42,7 +43,30 @@ final class Lifecycle {
 	public static function activate( bool $network_wide = false ): void {
 		unset( $network_wide );
 		delete_site_option( self::CLEANED_OPTION );
+		$reactivation = false !== get_option( 'perfllms_llms_on', false );
 		self::ensure_site();
+		if ( $reactivation ) {
+			self::reactivate();
+		}
+	}
+
+	/**
+	 * A switch was already on: hold the file until a build, and start the live states and the refresh over (SPEC §14).
+	 *
+	 * @return void
+	 */
+	private static function reactivate(): void {
+		if ( '1' !== (string) get_option( 'perfllms_llms_on' ) && '1' !== (string) get_option( 'perfllms_md_on' ) ) {
+			return;
+		}
+		if ( null !== Store::get() ) {
+			Store::hold();
+			Store::flag_stale();
+		}
+		foreach ( LiveCheck::FEATURES as $feature ) {
+			LiveCheck::mark_unchecked( $feature );
+		}
+		Jobs::sync_refresh();
 	}
 
 	/**
