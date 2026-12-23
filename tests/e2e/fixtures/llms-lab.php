@@ -184,6 +184,7 @@ function perfllms_lab_reset(): void {
 	}
 	// Deleting the posts page already sets page_for_posts back to 0 (core).
 	delete_option( 'perfllms_lab_fail_build' );
+	perfllms_lab_live_off();
 	perfllms_lab_delete_reads( $ids );
 }
 
@@ -278,6 +279,119 @@ function perfllms_lab_members_only( string $content ): string {
 	return $content;
 }
 
+/**
+ * The temporary site folder the lab uses while `perfllms_lab_folder` is 1.
+ */
+function perfllms_lab_folder_path(): string {
+	return trailingslashit( sys_get_temp_dir() ) . 'perfllms-lab-site/';
+}
+
+/**
+ * Filters `perfllms_site_folder` to the lab's folder while the option is 1.
+ *
+ * @param string $folder The real site folder.
+ */
+function perfllms_lab_site_folder( string $folder ): string {
+	if ( '1' !== (string) get_option( 'perfllms_lab_folder' ) ) {
+		return $folder;
+	}
+	wp_mkdir_p( perfllms_lab_folder_path() );
+	return perfllms_lab_folder_path();
+}
+
+/**
+ * Answers the site's own llms.txt from the lab mode; blocks every other request while a mode is set.
+ *
+ * @param false|array|\WP_Error $pre  The pre-filter value.
+ * @param array                 $args Request arguments.
+ * @param string                $url  The address.
+ * @return false|array|\WP_Error
+ */
+function perfllms_lab_http( $pre, $args, $url ) {
+	$mode = (string) get_option( 'perfllms_lab_live' );
+	if ( '' === $mode || false !== $pre ) {
+		return $pre;
+	}
+	$home = wp_parse_url( home_url( '/' ) );
+	$want = trailingslashit( (string) ( $home['path'] ?? '/' ) ) . 'llms.txt';
+	$got  = wp_parse_url( $url );
+	if ( ( $got['host'] ?? '' ) !== $home['host'] || ( $got['path'] ?? '' ) !== $want ) {
+		return new WP_Error( 'perfllms_lab_blocked', 'The lab does not let this request go out.' );
+	}
+	$answer = static function ( int $code, array $headers = array(), string $body = '' ): array {
+		return array(
+			'headers'  => $headers,
+			'body'     => $body,
+			'response' => array(
+				'code'    => $code,
+				'message' => '',
+			),
+			'cookies'  => array(),
+			'filename' => null,
+		);
+	};
+	switch ( $mode ) {
+		case 'live':
+			return $answer( 200, array( 'x-performant-llms' => 'llms' ), (string) get_option( 'perfllms_file', '' ) );
+		case 'no-header':
+			return $answer( 200 );
+		case 'redirect':
+			return $answer( 301, array( 'location' => home_url( '/elsewhere/' ) ) );
+		case 'timeout':
+			return new WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out after 5001 milliseconds' );
+		default:
+			return $answer( (int) $mode );
+	}
+}
+
+/**
+ * Sets the lab's llms.txt answer: a mode, or `off`.
+ *
+ * @param string $mode live, no-header, 404, 403, 500, redirect, 401, 407, timeout, or off.
+ */
+function perfllms_lab_live( string $mode ): void {
+	if ( 'off' === $mode ) {
+		perfllms_lab_live_off();
+		return;
+	}
+	update_option( 'perfllms_lab_live', $mode, false );
+}
+
+/**
+ * Deletes both lab options and the temporary site folder.
+ */
+function perfllms_lab_live_off(): void {
+	delete_option( 'perfllms_lab_live' );
+	delete_option( 'perfllms_lab_folder' );
+	$folder = perfllms_lab_folder_path();
+	foreach ( (array) glob( $folder . '*' ) as $file ) {
+		if ( is_file( $file ) ) {
+			wp_delete_file( $file );
+		}
+	}
+	if ( is_dir( $folder ) ) {
+		rmdir( $folder ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	}
+}
+
+/**
+ * Writes or removes a small file in the lab's site folder.
+ *
+ * @param string $name `llms.txt` or `robots.txt`.
+ * @param bool   $on   True to write, false to remove.
+ */
+function perfllms_lab_file( string $name, bool $on ): void {
+	update_option( 'perfllms_lab_folder', '1', false );
+	$path = perfllms_lab_site_folder( '' ) . $name;
+	if ( $on ) {
+		file_put_contents( $path, "Lab file\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	} else {
+		wp_delete_file( $path );
+	}
+}
+
+add_filter( 'pre_http_request', 'perfllms_lab_http', 10, 3 );
+add_filter( 'perfllms_site_folder', 'perfllms_lab_site_folder' );
 add_action( 'init', 'perfllms_lab_register_types' );
 add_filter( 'the_content', 'perfllms_lab_members_only' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
 add_filter( 'query', 'perfllms_lab_break_build_query' );
@@ -288,6 +402,8 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	WP_CLI::add_command( 'perfllms-lab reads', 'perfllms_lab_cli_reads' );
 	WP_CLI::add_command( 'perfllms-lab reset', 'perfllms_lab_cli_reset' );
 	WP_CLI::add_command( 'perfllms-lab fail-build', 'perfllms_lab_cli_fail_build' );
+	WP_CLI::add_command( 'perfllms-lab live', static fn( array $a ) => perfllms_lab_live( (string) ( $a[0] ?? 'off' ) ) );
+	WP_CLI::add_command( 'perfllms-lab file', static fn( array $a ) => perfllms_lab_file( (string) $a[0], 'on' === ( $a[1] ?? '' ) ) );
 }
 
 /**

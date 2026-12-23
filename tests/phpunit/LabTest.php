@@ -184,4 +184,17 @@ class LabTest extends WP_UnitTestCase {
 		$wpdb->query( "DROP TABLE IF EXISTS `{$table}`" ); // phpcs:ignore WordPress.DB
 		$wpdb->query( 'COMMIT' ); // phpcs:ignore WordPress.DB
 	}
+
+	public function test_a_mode_blocks_outside_requests_and_reset_clears_the_options() {
+		perfllms_lab_live( '404' );
+		perfllms_lab_file( 'llms.txt', true );
+		$answer = wp_remote_get( 'https://example.org/' );
+		$this->assertSame( 'perfllms_lab_blocked', $answer->get_error_code() );
+		$folder = perfllms_lab_folder_path();
+		$this->assertDirectoryExists( $folder );
+		perfllms_lab_reset();
+		$this->assertFalse( get_option( 'perfllms_lab_live' ) );
+		$this->assertFalse( get_option( 'perfllms_lab_folder' ) );
+		$this->assertDirectoryDoesNotExist( $folder );
+	}
 }

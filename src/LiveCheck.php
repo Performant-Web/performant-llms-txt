@@ -1,12 +1,13 @@
 <?php
 /**
- * The stored live state of each feature (SPEC F6). The checks themselves come later.
+ * The live check (SPEC F6): states of each feature, and the request for llms.txt.
  *
  * @package Performant\LlmsTxt
  */
 
 namespace Performant\LlmsTxt;
 
+use Performant\LlmsTxt\Core\Http;
 use Performant\LlmsTxt\Core\State;
 
 /**
@@ -47,6 +48,179 @@ final class LiveCheck {
 			'state'  => (string) ( $one['state'] ?? 'unchecked' ),
 			'detail' => (string) ( $one['detail'] ?? '' ),
 			'time'   => (int) ( $one['time'] ?? 0 ),
+		);
+	}
+	/**
+	 * Check every feature that is on and return the states. Only llms.txt makes a request so far.
+	 *
+	 * @return array<string,array<string,mixed>>
+	 */
+	public static function run(): array {
+		if ( null === self::computed( 'llms' ) ) {
+			self::check_llms();
+		}
+		return self::states();
+	}
+
+	/**
+	 * Ask the site for its own llms.txt and store the answer.
+	 */
+	private static function check_llms(): void {
+		$response = Http::get(
+			home_url( '/llms.txt' ),
+			array(
+				'purpose'     => 'live_check',
+				'timeout'     => 5,
+				'retries'     => 0,
+				'redirection' => 0,
+			)
+		);
+
+		$result = self::classify( $response );
+		$live   = (array) State::value( 'live', array() );
+
+		$live['llms'] = array(
+			'state'  => $result[0],
+			'detail' => $result[1],
+			'time'   => time(),
+		);
+		State::update( array( 'live' => $live ) );
+	}
+
+	/**
+	 * SPEC F6, lines 5 to 9 of the first table.
+	 *
+	 * @param array<string,mixed>|\WP_Error $response The answer.
+	 * @return array{0:string,1:string} State and detail.
+	 */
+	private static function classify( $response ): array {
+		if ( is_wp_error( $response ) ) {
+			return array( 'failed', $response->get_error_message() );
+		}
+		$code = (int) wp_remote_retrieve_response_code( $response );
+		if ( 401 === $code || 407 === $code ) {
+			return array( 'failed', (string) $code );
+		}
+		if ( 200 === $code && 'llms' === wp_remote_retrieve_header( $response, 'x-performant-llms' ) ) {
+			return array( 'live', '' );
+		}
+		$file = self::file_in_way( 'llms.txt' );
+		if ( $file ) {
+			return array( 'file', $file['path'] . ', ' . wp_date( (string) get_option( 'date_format' ), $file['modified'] ) );
+		}
+		return 200 === $code ? array( 'other', '' ) : array( 'not_found', (string) $code );
+	}
+
+	/**
+	 * Off or plain, which are worked out and never stored; null when the feature is checkable.
+	 *
+	 * @param string $feature llms, md or robots.
+	 */
+	private static function computed( string $feature ): ?string {
+		if ( 'llms' !== $feature || '1' !== (string) get_option( 'perfllms_llms_on' ) ) {
+			return 'off';
+		}
+		return '' === (string) get_option( 'permalink_structure' ) ? 'plain' : null;
+	}
+
+	/**
+	 * The state of every feature.
+	 *
+	 * @return array<string,array{state:string,label:string,detail:string,fix:string,time:?int}>
+	 */
+	public static function states(): array {
+		$all = array();
+		foreach ( self::FEATURES as $feature ) {
+			$computed = self::computed( $feature );
+			$stored   = self::stored( $feature );
+			$state    = $computed ?? $stored['state'];
+			$detail   = null === $computed ? $stored['detail'] : '';
+			$has_time = null === $computed && $stored['time'] > 0;
+
+			$all[ $feature ] = array(
+				'state'  => $state,
+				'label'  => self::label( $state ),
+				'detail' => $detail,
+				'fix'    => self::fix( $feature, $state, $detail ),
+				'time'   => $has_time ? $stored['time'] : null,
+			);
+		}
+		return $all;
+	}
+
+	/**
+	 * The "Shown as" text of a state.
+	 *
+	 * @param string $state The state.
+	 */
+	public static function label( string $state ): string {
+		$labels = array(
+			'off'       => __( 'Off', 'performant-llms-txt' ),
+			'plain'     => __( 'Needs permalinks', 'performant-llms-txt' ),
+			'unchecked' => __( 'Not checked', 'performant-llms-txt' ),
+			'failed'    => __( 'Could not check', 'performant-llms-txt' ),
+			'live'      => __( 'Live', 'performant-llms-txt' ),
+			'file'      => __( 'A file is in the way', 'performant-llms-txt' ),
+			'other'     => __( 'Something else is answering', 'performant-llms-txt' ),
+			'not_found' => __( 'Not reachable', 'performant-llms-txt' ),
+		);
+		return $labels[ $state ] ?? $state;
+	}
+
+	/**
+	 * The fix shown for a state.
+	 *
+	 * @param string $feature llms, md or robots.
+	 * @param string $state   The state.
+	 * @param string $detail  The stored detail (an error or a code for `failed`).
+	 */
+	public static function fix( string $feature, string $state, string $detail ): string {
+		unset( $feature ); // Only llms.txt has texts so far.
+		switch ( $state ) {
+			case 'plain':
+				return __( 'Settings → Permalinks: choose any structure other than Plain', 'performant-llms-txt' );
+			case 'unchecked':
+				return __( 'Check live files', 'performant-llms-txt' );
+			case 'failed':
+				if ( '401' === $detail ) {
+					return __( 'The host asks for a password before WordPress loads.', 'performant-llms-txt' );
+				}
+				/* translators: %s: the error or status code. */
+				return sprintf( __( 'This site could not reach itself: %s. See Site Health → Status → loopback requests.', 'performant-llms-txt' ), $detail );
+			case 'file':
+				return __( "The web server answers with that file and never asks WordPress. Delete or rename it, or switch off the llms.txt feature of the plugin that wrote it. This plugin does not change files it didn't make.", 'performant-llms-txt' );
+			case 'other':
+				return __( 'Another plugin, a cache or the server answers this address first. If another plugin makes an llms.txt, use one of the two: switch that feature off there, or switch this one off.', 'performant-llms-txt' );
+			case 'not_found':
+				return __( 'The request did not reach WordPress, or was refused. Check the rules of your security and caching plugins for .txt and .md addresses, then your host\'s.', 'performant-llms-txt' );
+		}
+		return '';
+	}
+
+	/**
+	 * The folder the site is served from. Dev-only filter: the lab points it at a temporary folder.
+	 */
+	public static function site_folder(): string {
+		if ( ! function_exists( 'get_home_path' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+		}
+		return (string) apply_filters( 'perfllms_site_folder', get_home_path() );
+	}
+
+	/**
+	 * A file of that name in the site folder. Only reads; never writes, moves or deletes.
+	 *
+	 * @param string $name File name, e.g. llms.txt.
+	 * @return array{path:string,modified:int}|null
+	 */
+	public static function file_in_way( string $name ): ?array {
+		$path = trailingslashit( self::site_folder() ) . $name;
+		if ( ! is_file( $path ) ) {
+			return null;
+		}
+		return array(
+			'path'     => $path,
+			'modified' => (int) filemtime( $path ),
 		);
 	}
 }
