@@ -15,6 +15,16 @@ $perfllms_record   = $view['record'];
 $perfllms_disabled = ! empty( $view['build']['running'] );
 ?>
 <div class="perfllms-tab">
+	<p>
+		<label>
+			<input type="checkbox" data-perfllms-route="llms" data-perfllms-method="POST" data-perfllms-field="on" <?php checked( '1' === (string) get_option( 'perfllms_llms_on' ) ); ?>>
+			<?php
+			/* translators: %s: the address of llms.txt on this site. */
+			echo esc_html( sprintf( __( 'Publish llms.txt at %s', 'performant-llms-txt' ), home_url( '/llms.txt' ) ) );
+			?>
+		</label>
+		<span class="perfllms-error" role="alert"></span>
+	</p>
 <?php if ( null === $perfllms_record ) : ?>
 	<p><?php esc_html_e( 'No llms.txt yet. Build a preview to see exactly what would be public. Nothing is published until you switch it on.', 'performant-llms-txt' ); ?></p>
 	<p>

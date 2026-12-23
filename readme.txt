@@ -24,3 +24,4 @@ Performant LLMs.txt is in development and not yet released.
 * New: the llms.txt tab sets the summary, post types and links per section, and leaves pages out of the file.
 * New: the Reads tab shows which listed AI bots read llms.txt and the copies in the last 7 or 30 days.
 * New: pages that Yoast SEO or Rank Math mark noindex are left out, and their descriptions are used in llms.txt (a plain % sign in a description is kept).
+* New: a switch on the llms.txt tab publishes the file after a fresh build; switching it off keeps the file and stops answering.

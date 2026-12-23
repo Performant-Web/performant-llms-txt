@@ -9,8 +9,11 @@ namespace Performant\LlmsTxt\Tests;
 
 use Performant\LlmsTxt\Core\JobRunner;
 use Performant\LlmsTxt\Core\Settings;
+use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\Jobs;
+use Performant\LlmsTxt\LiveCheck;
 use Performant\LlmsTxt\LlmsTxt\Store;
+use Performant\LlmsTxt\Router;
 use Performant\LlmsTxt\Status;
 use WP_REST_Request;
 use WP_REST_Server;
@@ -27,7 +30,7 @@ class RestTest extends WP_UnitTestCase {
 		parent::set_up();
 		JobRunner::use_backend( 'wp-cron' );
 		Jobs::register();
-		foreach ( array( 'perfllms_settings', 'perfllms_file', 'perfllms_state', 'perfllms_events', 'perfllms_job_build' ) as $option ) {
+		foreach ( array( 'perfllms_settings', 'perfllms_file', 'perfllms_state', 'perfllms_events', 'perfllms_job_build', 'perfllms_llms_on' ) as $option ) {
 			delete_option( $option );
 		}
 		$this->set_permalink_structure( '/%postname%/' );
@@ -229,5 +232,108 @@ class RestTest extends WP_UnitTestCase {
 		$response = $this->call( 'POST', '/settings', array( 'keep_data' => true ) );
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertTrue( Settings::value( 'keep_data' ) );
+	}
+
+	/**
+	 * Store a `live` state for llms.txt.
+	 *
+	 * @param string $state The state.
+	 */
+	private function store_live( string $state ): void {
+		State::update(
+			array(
+				'live' => array(
+					'llms' => array(
+						'state'  => $state,
+						'detail' => '',
+						'time'   => 1,
+					),
+				),
+			)
+		);
+	}
+
+	public function test_switch_on_without_a_file_is_409_and_stores_nothing() {
+		$response = $this->call(
+			'POST',
+			'/llms',
+			array(
+				'on'          => true,
+				'per_section' => 50,
+			)
+		);
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'perfllms_no_file', $response->as_error()->get_error_code() );
+		$this->assertSame( 'There is no llms.txt yet. Build a preview first.', $response->as_error()->get_error_message() );
+		$this->assertNotSame( '1', (string) get_option( 'perfllms_llms_on', '0' ) );
+		$this->assertFalse( get_option( 'perfllms_settings' ) );
+	}
+
+	public function test_switch_on_with_plain_permalinks_is_409_before_the_file_check() {
+		$this->set_permalink_structure( '' );
+		$response = $this->call( 'POST', '/llms', array( 'on' => true ) );
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'perfllms_plain_permalinks', $response->as_error()->get_error_code() );
+		$this->assertSame( 'Settings → Permalinks: choose any structure other than Plain. With Plain, WordPress never receives requests for this address.', $response->as_error()->get_error_message() );
+	}
+
+	public function test_switch_on_holds_the_file_builds_and_schedules() {
+		$this->with_file();
+		$this->store_live( 'live' );
+		$response = $this->call( 'POST', '/llms', array( 'on' => true ) );
+		$this->assertSame( 202, $response->get_status() );
+		$this->assertSame( '1', (string) get_option( 'perfllms_llms_on' ) );
+		$this->assertTrue( Store::get()['held'] );
+		$this->assertTrue( Jobs::build_status()['running'] );
+		$this->assertNotFalse( wp_next_scheduled( 'perfllms_refresh' ) );
+		$this->assertSame( 'unchecked', LiveCheck::stored( 'llms' )['state'] );
+	}
+
+	public function test_switch_off_keeps_the_file_and_starts_no_build() {
+		$this->with_file();
+		update_option( 'perfllms_llms_on', '1' );
+		Jobs::sync_refresh();
+		$response = $this->call( 'POST', '/llms', array( 'on' => false ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( '0', (string) get_option( 'perfllms_llms_on' ) );
+		$this->assertNotNull( Store::get() );
+		$this->assertFalse( Jobs::build_status()['running'] );
+		$this->assertFalse( wp_next_scheduled( 'perfllms_refresh' ) );
+	}
+
+	public function test_a_draft_after_the_preview_never_reaches_the_served_file() {
+		$post = self::factory()->post->create(
+			array(
+				'post_title'  => 'Old news',
+				'post_status' => 'publish',
+			)
+		);
+		$this->call( 'POST', '/build' );
+		while ( Jobs::build_status()['running'] ) {
+			JobRunner::run( 'build' );
+		}
+		$this->assertStringContainsString( 'Old news', Store::get()['body'] );
+		wp_update_post(
+			array(
+				'ID'          => $post,
+				'post_status' => 'draft',
+			)
+		);
+
+		$this->call( 'POST', '/llms', array( 'on' => true ) );
+		$this->assertNull( Router::answer_for( 'GET', '/llms.txt', array() ) );
+		while ( Jobs::build_status()['running'] ) {
+			JobRunner::run( 'build' );
+		}
+		$answer = Router::answer_for( 'GET', '/llms.txt', array() );
+		$this->assertSame( 200, $answer['status'] );
+		$this->assertStringNotContainsString( 'Old news', $answer['body'] );
+
+		$this->store_live( 'live' );
+		$this->call( 'POST', '/llms', array( 'on' => false ) );
+		$this->assertSame( 'unchecked', LiveCheck::stored( 'llms' )['state'] );
+		$this->store_live( 'live' );
+		$this->call( 'POST', '/llms', array( 'on' => true ) );
+		$this->assertSame( 'unchecked', LiveCheck::stored( 'llms' )['state'] );
 	}
 }

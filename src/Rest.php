@@ -37,6 +37,7 @@ final class Rest {
 				),
 				'per_section' => array( 'type' => 'integer' ),
 				'summary'     => array( 'type' => 'string' ),
+				'on'          => array( 'type' => 'boolean' ),
 			)
 		);
 		Base::route(
@@ -102,6 +103,13 @@ final class Rest {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function llms( WP_REST_Request $request ) {
+		$switch = null;
+		if ( isset( $request['on'] ) ) {
+			$switch = self::check_switch( (bool) $request['on'] );
+			if ( is_wp_error( $switch ) ) {
+				return $switch;
+			}
+		}
 		$before  = Settings::get();
 		$params  = $request->get_params();
 		$changes = array_intersect_key( $params, array_flip( array( 'types', 'per_section', 'summary' ) ) );
@@ -113,7 +121,65 @@ final class Rest {
 		foreach ( array_keys( $changes ) as $key ) {
 			$changed = $changed || $before[ $key ] !== $saved[ $key ];
 		}
-		return self::answer( array( 'settings' => $saved ), $changed );
+		if ( true === $switch ) {
+			return self::switch_on( $saved );
+		}
+		if ( false === $switch ) {
+			self::switch_off();
+		}
+		return self::answer( array( 'settings' => $saved ), $changed && false !== $switch );
+	}
+
+	/**
+	 * Decide what the `on` argument asks for, refusing before anything is stored.
+	 *
+	 * @param bool $on The requested state.
+	 * @return true|false|null|WP_Error True to switch on, false to switch off, null for no change.
+	 */
+	private static function check_switch( bool $on ) {
+		$is_on = '1' === (string) get_option( 'perfllms_llms_on' );
+		if ( $on === $is_on ) {
+			return null;
+		}
+		if ( ! $on ) {
+			return false;
+		}
+		if ( '' === (string) get_option( 'permalink_structure' ) ) {
+			return Base::error( 'perfllms_plain_permalinks', __( 'Settings → Permalinks: choose any structure other than Plain. With Plain, WordPress never receives requests for this address.', 'performant-llms-txt' ), 409 );
+		}
+		if ( null === Store::get() ) {
+			return Base::error( 'perfllms_no_file', __( 'There is no llms.txt yet. Build a preview first.', 'performant-llms-txt' ), 409 );
+		}
+		return true;
+	}
+
+	/**
+	 * Publish: hold the file, build, and let the first build that ends make it servable.
+	 *
+	 * @param array<string,mixed> $saved The saved settings.
+	 */
+	private static function switch_on( array $saved ): WP_REST_Response {
+		update_option( 'perfllms_llms_on', '1' );
+		Store::hold();
+		$build = Jobs::request_build();
+		LiveCheck::mark_unchecked( 'llms' );
+		Jobs::sync_refresh();
+		return new WP_REST_Response(
+			array(
+				'settings' => $saved,
+				'build'    => $build,
+			),
+			202
+		);
+	}
+
+	/**
+	 * Unpublish: the file stays, nothing answers, no build starts.
+	 */
+	private static function switch_off(): void {
+		update_option( 'perfllms_llms_on', '0' );
+		LiveCheck::mark_unchecked( 'llms' );
+		Jobs::sync_refresh();
 	}
 
 	/**

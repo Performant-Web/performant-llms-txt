@@ -47,6 +47,18 @@ final class Store {
 	}
 
 	/**
+	 * Hold the stored file: it is not served until the next build replaces it (SPEC F3). Changes nothing else.
+	 */
+	public static function hold(): void {
+		$record = self::get();
+		if ( null === $record || ! empty( $record['held'] ) ) {
+			return;
+		}
+		$record['held'] = true;
+		update_option( self::OPTION, $record, false );
+	}
+
+	/**
 	 * Whether the file is flagged out of date.
 	 */
 	public static function is_stale(): bool {
