@@ -111,7 +111,38 @@
 			);
 	}
 
+	function copyBlock( btn ) {
+		const pre = document.getElementById( btn.dataset.perfllmsCopy );
+		const note = btn.parentNode.querySelector( '.perfllms-copied' );
+		const { __ } = window.wp.i18n;
+		const select = function () {
+			const range = document.createRange();
+			range.selectNodeContents( pre );
+			const selection = pre.ownerDocument.defaultView.getSelection();
+			selection.removeAllRanges();
+			selection.addRange( range );
+			note.textContent = __(
+				'Selected. Press Ctrl+C (⌘C on a Mac) to copy.',
+				'performant-llms-txt'
+			);
+		};
+		if ( ! window.navigator.clipboard || ! window.isSecureContext ) {
+			select();
+			return;
+		}
+		window.navigator.clipboard
+			.writeText( pre.textContent )
+			.then( function () {
+				note.textContent = __( 'Copied.', 'performant-llms-txt' );
+			}, select );
+	}
+
 	document.addEventListener( 'click', function ( event ) {
+		const copy = event.target.closest( 'button[data-perfllms-copy]' );
+		if ( copy ) {
+			copyBlock( copy );
+			return;
+		}
 		const group = event.target.closest( 'button[data-perfllms-group]' );
 		if ( group ) {
 			document

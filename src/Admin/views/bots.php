@@ -30,6 +30,35 @@ $perfllms_blocked = $view['blocked'];
 		}
 		?>
 	</p>
+<?php
+$perfllms_robots = $view['robots'];
+if ( 'off' !== $perfllms_robots['state'] ) :
+	?>
+	<div data-perfllms-live="robots">
+		<p>
+			<?php
+			echo esc_html(
+				sprintf(
+					/* translators: %s: the state of robots.txt as shown, e.g. Rules not found. */
+					__( 'robots.txt: %s', 'performant-llms-txt' ),
+					$perfllms_robots['label']
+				)
+			);
+			?>
+			<?php if ( '' !== $perfllms_robots['detail'] ) : ?>
+				<span><?php echo esc_html( $perfllms_robots['detail'] ); ?></span>
+			<?php endif; ?>
+		</p>
+		<?php if ( '' !== $perfllms_robots['fix'] ) : ?>
+			<p><?php echo esc_html( $perfllms_robots['fix'] ); ?></p>
+		<?php endif; ?>
+		<?php
+		if ( '' !== $perfllms_robots['block'] ) {
+			require __DIR__ . '/robots-block.php';
+		}
+		?>
+	</div>
+<?php endif; ?>
 <?php foreach ( $view['groups'] as $perfllms_group => $perfllms_info ) : ?>
 	<h2><?php echo esc_html( $perfllms_info['heading'] ); ?></h2>
 	<p><?php echo esc_html( $perfllms_info['description'] ); ?></p>

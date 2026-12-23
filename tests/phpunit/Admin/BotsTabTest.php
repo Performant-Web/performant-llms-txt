@@ -12,6 +12,9 @@ namespace Performant\LlmsTxt\Tests\Admin;
 use Performant\LlmsTxt\Admin\Screen;
 use Performant\LlmsTxt\Bots;
 use Performant\LlmsTxt\Core\Settings;
+use Performant\LlmsTxt\Core\State;
+use Performant\LlmsTxt\LiveCheck;
+use Performant\LlmsTxt\Robots\Rules;
 use WP_UnitTestCase;
 
 /**
@@ -24,6 +27,7 @@ class BotsTabTest extends WP_UnitTestCase {
 	public function set_up() {
 		parent::set_up();
 		delete_option( Settings::OPTION );
+		delete_option( State::OPTION );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 	}
 
@@ -87,6 +91,60 @@ class BotsTabTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'No AI bot is asked', $text );
 		$this->assertStringContainsString( '2 AI bots are asked to stay away.', $text );
 		$this->assertSame( 2, preg_match_all( '/value="(gptbot|claudebot)"[^>]*checked/', $html ) );
+	}
+
+	private function store_robots( string $state, string $detail = '' ): void {
+		Settings::update( array( 'blocked' => array( 'gptbot', 'claudebot' ) ) );
+		State::update(
+			array(
+				'live' => array(
+					'robots' => array(
+						'state'  => $state,
+						'detail' => $detail,
+						'time'   => 1700000000,
+					),
+				),
+			)
+		);
+	}
+
+	public function test_live_line_shows_each_state_with_its_fix_and_the_block_for_three() {
+		foreach ( array( 'unchecked', 'failed', 'live', 'not_root', 'file', 'missing' ) as $state ) {
+			$this->store_robots( $state, 'failed' === $state ? 'cURL error 28' : '' );
+			$html   = $this->render();
+			$text   = $this->text( $html );
+			$states = LiveCheck::states()['robots'];
+			$this->assertStringContainsString( 'robots.txt: ' . $states['label'], $text, $state );
+			if ( '' !== $states['fix'] ) {
+				$this->assertStringContainsString( $states['fix'], $text, $state );
+			}
+			if ( 'failed' === $state ) {
+				$this->assertStringContainsString( 'cURL error 28', $text );
+			}
+			if ( in_array( $state, array( 'not_root', 'file', 'missing' ), true ) ) {
+				$this->assertStringContainsString( '<pre id="perfllms-robots-block">' . esc_html( Rules::block( Rules::keys() ) ) . '</pre>', $html, $state );
+				$this->assertStringContainsString( 'data-perfllms-copy="perfllms-robots-block" aria-controls="perfllms-robots-block"', $html, $state );
+			} else {
+				$this->assertStringNotContainsString( 'perfllms-robots-block', $html, $state );
+			}
+		}
+	}
+
+	public function test_no_live_line_when_nothing_is_ticked() {
+		$this->assertStringNotContainsString( 'robots.txt: ', $this->text( $this->render() ) );
+	}
+
+	public function test_render_makes_no_http_request() {
+		$this->store_robots( 'missing' );
+		$calls  = 0;
+		$filter = static function ( $pre ) use ( &$calls ) {
+			++$calls;
+			return $pre;
+		};
+		add_filter( 'pre_http_request', $filter );
+		$this->render();
+		remove_filter( 'pre_http_request', $filter );
+		$this->assertSame( 0, $calls );
 	}
 
 	public function test_tab_stays_in_the_query_budget() {

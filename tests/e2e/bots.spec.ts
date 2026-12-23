@@ -1,6 +1,8 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { forgetOurOptions } from './utils/debug-log';
 import { setPluginStatus } from './utils/main-flow';
+import { lab } from './utils/lab';
+import { testsCli } from './utils/debug-log';
 
 // The AI bots tab's main flow (F5, F8): tick two bots, save, see the block in robots.txt, then untick.
 const BOTS = 'options-general.php?page=performant-llms-txt&tab=bots';
@@ -18,7 +20,7 @@ test.describe( 'AI bots tab', () => {
 		await page.getByLabel( 'Ask GPTBot to stay away' ).check();
 		await page.getByLabel( 'Ask ClaudeBot to stay away' ).check();
 		await page.getByRole( 'button', { name: 'Save changes' } ).click();
-		await expect( page.getByText( '2 AI bots are asked to stay away.' ) ).toBeVisible();
+		await expect( page.locator( '[data-perfllms-bots-count]' ).getByText( '2 AI bots are asked to stay away.' ) ).toBeVisible();
 		await expect( page.getByLabel( 'Ask GPTBot to stay away' ) ).toBeChecked();
 		await expect( page.getByLabel( 'Ask ClaudeBot to stay away' ) ).toBeChecked();
 
@@ -32,5 +34,29 @@ test.describe( 'AI bots tab', () => {
 		const after = await ( await visitor.request.get( '/robots.txt' ) ).text();
 		expect( after ).not.toContain( 'GPTBot' );
 		await visitor.close();
+	} );
+
+	test( 'shows the block with Copy when the rules are not found, and green when live', async ( { admin, page, context } ) => {
+		lab( 'on' );
+		try {
+			testsCli( 'wp option update perfllms_lab_live_robots no-block' );
+			await context.grantPermissions( [ 'clipboard-read', 'clipboard-write' ] ).catch( () => {} );
+			await admin.visitAdminPage( BOTS );
+			await page.getByLabel( 'Ask GPTBot to stay away' ).check();
+			await page.getByRole( 'button', { name: 'Save changes' } ).click();
+			await expect( page.getByText( 'robots.txt: Rules not found' ) ).toBeVisible();
+			await expect( page.locator( '#perfllms-robots-block' ) ).toContainText( 'User-agent: GPTBot' );
+			await expect( page.locator( '[data-perfllms-notice]' ).first() ).toContainText( 'The AI bot rules is not live: Rules not found.' );
+			await page.getByRole( 'button', { name: 'Copy', exact: true } ).click();
+			await expect( page.getByText( /Copied\.|Selected\. Press Ctrl\+C/ ) ).toBeVisible();
+
+			testsCli( 'wp option update perfllms_lab_live_robots live' );
+			await page.getByRole( 'button', { name: 'Check live files' } ).click();
+			await expect( page.locator( '[data-perfllms-bots-count]' ).getByText( '1 AI bot is asked to stay away.' ) ).toBeVisible();
+			await expect( page.locator( '[data-perfllms-notice]' ).first() ).toContainText( '1 AI bot is asked to stay away.' );
+		} finally {
+			lab( 'off' );
+			testsCli( 'wp option delete perfllms_lab_live_robots' );
+		}
 	} );
 } );
