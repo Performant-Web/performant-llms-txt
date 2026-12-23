@@ -10,27 +10,115 @@ namespace Performant\LlmsTxt;
 use WP_Post;
 
 /**
- * A stub until milestone 5 reads Yoast SEO and Rank Math: nothing is noindex, no description.
+ * Reads Yoast SEO's and Rank Math's stored values; calls none of their code.
  */
 final class SeoPlugins {
 
 	/**
-	 * Whether an SEO plugin marks the post, or its post type, noindex.
+	 * Which plugin is active: `yoast`, `rankmath`, `both` or `none`.
+	 */
+	public static function detected(): string {
+		$yoast = self::yoast();
+		$rank  = self::rankmath();
+		if ( $yoast && $rank ) {
+			return 'both';
+		}
+		if ( $yoast ) {
+			return 'yoast';
+		}
+		return $rank ? 'rankmath' : 'none';
+	}
+
+	/**
+	 * Whether an active SEO plugin marks the post, or its post type, noindex.
 	 *
 	 * @param WP_Post $post The post.
 	 */
 	public static function noindex( WP_Post $post ): bool {
-		unset( $post );
-		return false;
+		return ( self::yoast() && self::yoast_noindex( $post ) ) || ( self::rankmath() && self::rankmath_noindex( $post ) );
 	}
 
 	/**
-	 * The description an SEO plugin holds for the post.
+	 * The post's own stored description: Yoast's first, then Rank Math's.
 	 *
 	 * @param WP_Post $post The post.
 	 */
 	public static function description( WP_Post $post ): string {
-		unset( $post );
+		$keys = array();
+		if ( self::yoast() ) {
+			$keys[] = array( '_yoast_wpseo_metadesc', '%%' );
+		}
+		if ( self::rankmath() ) {
+			$keys[] = array( 'rank_math_description', '%' );
+		}
+		foreach ( $keys as $key ) {
+			$value = get_post_meta( $post->ID, $key[0], true );
+			// A replacement variable would be built from the post's content (F2 step 4): not used.
+			if ( is_string( $value ) && '' !== trim( $value ) && false === strpos( $value, $key[1] ) ) {
+				return $value;
+			}
+		}
 		return '';
+	}
+
+	/**
+	 * Whether Yoast SEO is active.
+	 */
+	private static function yoast(): bool {
+		return defined( 'WPSEO_VERSION' );
+	}
+
+	/**
+	 * Whether Rank Math is active.
+	 */
+	private static function rankmath(): bool {
+		return defined( 'RANK_MATH_VERSION' );
+	}
+
+	/**
+	 * Yoast: post meta 1 is noindex, 2 is indexed, otherwise the type's setting.
+	 *
+	 * @param WP_Post $post The post.
+	 */
+	private static function yoast_noindex( WP_Post $post ): bool {
+		$meta = get_post_meta( $post->ID, '_yoast_wpseo_meta-robots-noindex', true );
+		if ( '1' === (string) $meta ) {
+			return true;
+		}
+		if ( '2' === (string) $meta ) {
+			return false;
+		}
+		$titles = get_option( 'wpseo_titles' );
+		return is_array( $titles ) && ! empty( $titles[ 'noindex-' . $post->post_type ] );
+	}
+
+	/**
+	 * Rank Math: the post's robots array, else the type's, else the global one.
+	 *
+	 * @param WP_Post $post The post.
+	 */
+	private static function rankmath_noindex( WP_Post $post ): bool {
+		$robots = get_post_meta( $post->ID, 'rank_math_robots', true );
+		if ( is_array( $robots ) && $robots ) {
+			return in_array( 'noindex', $robots, true );
+		}
+		$options = get_option( 'rank-math-options-titles' );
+		if ( ! is_array( $options ) ) {
+			return false;
+		}
+		$type = $post->post_type;
+		if ( isset( $options[ "pt_{$type}_custom_robots" ] ) && 'on' === $options[ "pt_{$type}_custom_robots" ] ) {
+			return self::has_noindex( $options[ "pt_{$type}_robots" ] ?? null );
+		}
+		return self::has_noindex( $options['robots_global'] ?? null );
+	}
+
+	/**
+	 * Whether a stored list holds `noindex`; anything but an array does not.
+	 *
+	 * @param mixed $stored Stored value.
+	 */
+	private static function has_noindex( $stored ): bool {
+		return is_array( $stored ) && in_array( 'noindex', $stored, true );
 	}
 }
