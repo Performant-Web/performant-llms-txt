@@ -22,3 +22,4 @@ Performant LLMs.txt is in development and not yet released.
 * New: when Markdown copies are on, every listed page also answers at its address ending in .md, made as a logged-out visitor sees it.
 * New: reads of llms.txt and the copies by listed AI bots are counted (a time, the bot and what was read; no IP address or user agent).
 * New: the llms.txt tab sets the summary, post types and links per section, and leaves pages out of the file.
+* New: the Reads tab shows which listed AI bots read llms.txt and the copies in the last 7 or 30 days.

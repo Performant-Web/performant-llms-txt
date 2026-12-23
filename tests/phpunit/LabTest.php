@@ -169,4 +169,19 @@ class LabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( get_permalink( $ids['lab-post-1'] ), Store::get()['body'] );
 		$this->assertStringNotContainsString( get_permalink( $ids['lab-left-out'] ), Store::get()['body'] );
 	}
+
+	public function test_reads_are_seeded_and_reset_removes_them() {
+		global $wpdb;
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$table = $wpdb->prefix . 'perfllms_reads';
+		$wpdb->query( "DROP TABLE IF EXISTS `{$table}`" ); // phpcs:ignore WordPress.DB
+		\Performant\LlmsTxt\Lifecycle::ensure_table();
+		$id = perfllms_lab_seed_reads();
+		$this->assertSame( 4, (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}` WHERE object_id = {$id}" ) ); // phpcs:ignore WordPress.DB
+		perfllms_lab_reset();
+		$this->assertSame( 0, (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" ) ); // phpcs:ignore WordPress.DB
+		$wpdb->query( "DROP TABLE IF EXISTS `{$table}`" ); // phpcs:ignore WordPress.DB
+		$wpdb->query( 'COMMIT' ); // phpcs:ignore WordPress.DB
+	}
 }

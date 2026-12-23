@@ -67,4 +67,104 @@ final class Reads {
 		$wpdb->query( $wpdb->prepare( "DELETE FROM `{$table}` WHERE read_at < %s", gmdate( 'Y-m-d H:i:s', time() - self::KEEP_DAYS * DAY_IN_SECONDS ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$wpdb->suppress_errors( $quiet );
 	}
+
+	/**
+	 * Reads by listed bot (those with a `ua`) over the last 7 or 30 days, most reads first.
+	 *
+	 * @param int $days 7 or 30; anything else counts as 30.
+	 * @return array<int,array{bot:string,token:string,operator:string,group:string,llms_reads:int,copy_reads:int,last_read:int|null}>
+	 */
+	public static function by_bot( int $days ): array {
+		global $wpdb;
+		$table = $wpdb->prefix . Lifecycle::TABLE;
+		$quiet = $wpdb->suppress_errors( true );
+		$found = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->prepare( "SELECT bot, SUM(kind = 'llms') AS llms_reads, SUM(kind = 'md') AS copy_reads, MAX(read_at) AS last_read FROM `{$table}` WHERE read_at >= %s GROUP BY bot", self::since( $days ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			ARRAY_A
+		);
+		$wpdb->suppress_errors( $quiet );
+		$by_key = array();
+		foreach ( is_array( $found ) ? $found : array() as $row ) {
+			$by_key[ $row['bot'] ] = $row;
+		}
+		$groups = Bots::groups();
+		$rows   = array();
+		foreach ( Bots::LIST as $key => $bot ) {
+			if ( null === $bot['ua'] ) {
+				continue;
+			}
+			$row    = $by_key[ $key ] ?? null;
+			$rows[] = array(
+				'bot'        => $key,
+				'token'      => $bot['token'],
+				'operator'   => $bot['operator'],
+				'group'      => $groups[ $bot['group'] ]['heading'] ?? $bot['group'],
+				'llms_reads' => $row ? (int) $row['llms_reads'] : 0,
+				'copy_reads' => $row ? (int) $row['copy_reads'] : 0,
+				'last_read'  => $row && $row['last_read'] ? (int) strtotime( $row['last_read'] . ' UTC' ) : null,
+			);
+		}
+		// usort is stable since PHP 8.0, so ties keep the table's order; add the index for older PHP.
+		$order = array_keys( $rows );
+		usort(
+			$order,
+			static function ( $a, $b ) use ( $rows ) {
+				$by_reads = ( $rows[ $b ]['llms_reads'] + $rows[ $b ]['copy_reads'] ) <=> ( $rows[ $a ]['llms_reads'] + $rows[ $a ]['copy_reads'] );
+				return 0 !== $by_reads ? $by_reads : $a <=> $b;
+			}
+		);
+		return array_map( static fn( $i ) => $rows[ $i ], $order );
+	}
+
+	/**
+	 * The 20 posts with the most copy reads in the period.
+	 *
+	 * @param int $days 7 or 30; anything else counts as 30.
+	 * @return array<int,array{post_id:int,title:string,url:string,reads:int,bots:int,last_read:int}>
+	 */
+	public static function top_copies( int $days ): array {
+		global $wpdb;
+		$table = $wpdb->prefix . Lifecycle::TABLE;
+		$quiet = $wpdb->suppress_errors( true );
+		$found = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->prepare( "SELECT object_id, COUNT(*) AS read_count, COUNT(DISTINCT bot) AS bots, MAX(read_at) AS last_read FROM `{$table}` WHERE kind = 'md' AND read_at >= %s GROUP BY object_id ORDER BY read_count DESC, last_read DESC, object_id DESC LIMIT 20", self::since( $days ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			ARRAY_A
+		);
+		$wpdb->suppress_errors( $quiet );
+		if ( ! is_array( $found ) || ! $found ) {
+			return array();
+		}
+		_prime_post_caches( array_map( 'intval', wp_list_pluck( $found, 'object_id' ) ), false, false );
+		$rows = array();
+		foreach ( $found as $row ) {
+			$id    = (int) $row['object_id'];
+			$post  = get_post( $id );
+			$title = $post ? trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( html_entity_decode( $post->post_title, ENT_QUOTES, 'UTF-8' ) ) ) ?? '' ) : '';
+			if ( ! $post ) {
+				/* translators: %d: post ID. */
+				$title = sprintf( __( '(deleted page %d)', 'performant-llms-txt' ), $id );
+			} elseif ( '' === $title ) {
+				$title = __( '(no title)', 'performant-llms-txt' );
+			}
+			$rows[] = array(
+				'post_id'   => $id,
+				'title'     => $title,
+				'url'       => $post ? (string) get_permalink( $post ) : '',
+				'reads'     => (int) $row['read_count'],
+				'bots'      => (int) $row['bots'],
+				'last_read' => (int) strtotime( $row['last_read'] . ' UTC' ),
+			);
+		}
+		return $rows;
+	}
+
+	/**
+	 * The start of the period, UTC, as the table stores times.
+	 *
+	 * @param int $days 7 or 30; anything else counts as 30.
+	 */
+	private static function since( int $days ): string {
+		$days = 7 === $days ? 7 : 30;
+		return gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS );
+	}
 }

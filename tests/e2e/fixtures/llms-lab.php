@@ -184,6 +184,49 @@ function perfllms_lab_reset(): void {
 	}
 	// Deleting the posts page already sets page_for_posts back to 0 (core).
 	delete_option( 'perfllms_lab_fail_build' );
+	perfllms_lab_delete_reads( $ids );
+}
+
+/**
+ * Deletes the read rows of the given post IDs.
+ *
+ * @param int[] $ids Post IDs.
+ */
+function perfllms_lab_delete_reads( array $ids ): void {
+	global $wpdb;
+	if ( ! $ids ) {
+		return;
+	}
+	$table = $wpdb->prefix . 'perfllms_reads';
+	$quiet = $wpdb->suppress_errors( true );
+	$wpdb->query( "DELETE FROM `{$table}` WHERE object_id IN (" . implode( ',', array_map( 'intval', $ids ) ) . ')' ); // phpcs:ignore WordPress.DB
+	$wpdb->suppress_errors( $quiet );
+}
+
+/**
+ * Writes 3 copy reads by ClaudeBot and 1 by PerplexityBot of `lab-post-1`, now (after perfllms_lab_seed()).
+ *
+ * @return int The post's ID.
+ */
+function perfllms_lab_seed_reads(): int {
+	global $wpdb;
+	$ids   = perfllms_lab_seed();
+	$id    = $ids['lab-post-1'];
+	$table = $wpdb->prefix . 'perfllms_reads';
+	foreach ( array( 'claudebot', 'claudebot', 'claudebot', 'perplexitybot' ) as $bot ) {
+		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$table,
+			array(
+				'read_at'   => gmdate( 'Y-m-d H:i:s' ),
+				'bot'       => $bot,
+				'kind'      => 'md',
+				'object_id' => $id,
+				'status'    => 200,
+			),
+			array( '%s', '%s', '%s', '%d', '%d' )
+		);
+	}
+	return $id;
 }
 
 /**
@@ -242,6 +285,7 @@ add_filter( 'perfllms_is_listed', 'perfllms_lab_filter_listed', 10, 2 ); // phpc
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	WP_CLI::add_command( 'perfllms-lab seed', 'perfllms_lab_cli_seed' );
+	WP_CLI::add_command( 'perfllms-lab reads', 'perfllms_lab_cli_reads' );
 	WP_CLI::add_command( 'perfllms-lab reset', 'perfllms_lab_cli_reset' );
 	WP_CLI::add_command( 'perfllms-lab fail-build', 'perfllms_lab_cli_fail_build' );
 }
@@ -251,6 +295,13 @@ if ( defined( 'WP_CLI' ) && WP_CLI ) {
  */
 function perfllms_lab_cli_seed(): void {
 	WP_CLI::line( (string) wp_json_encode( perfllms_lab_seed() ) );
+}
+
+/**
+ * `wp perfllms-lab reads`: prints the ID of the post that got the reads.
+ */
+function perfllms_lab_cli_reads(): void {
+	WP_CLI::line( (string) perfllms_lab_seed_reads() );
 }
 
 /**

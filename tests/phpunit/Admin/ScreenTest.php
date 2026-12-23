@@ -11,6 +11,7 @@ namespace Performant\LlmsTxt\Tests\Admin;
 
 use Performant\LlmsTxt\Admin\Screen;
 use Performant\LlmsTxt\Core\State;
+use Performant\LlmsTxt\Lifecycle;
 use Performant\LlmsTxt\LlmsTxt\Store;
 use WP_UnitTestCase;
 
@@ -137,5 +138,73 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertFalse( wp_script_is( Screen::SCRIPT, 'enqueued' ) );
 		Screen::enqueue( $hook );
 		$this->assertTrue( wp_script_is( Screen::SCRIPT, 'enqueued' ) );
+	}
+
+	private function render_reads( array $get = array() ): string {
+		$_GET = array_merge( array( 'tab' => 'reads' ), $get );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			$this->as_user( 'administrator' );
+		}
+		ob_start();
+		Screen::render();
+		$_GET = array();
+		return (string) ob_get_clean();
+	}
+
+	public function test_reads_tab_is_last() {
+		$this->assertSame( 'reads', array_key_last( Screen::tabs() ) );
+	}
+
+	public function test_reads_tab_empty_state_and_note() {
+		Lifecycle::ensure_table();
+		$html = $this->render_reads();
+		$this->assertStringContainsString( 'No listed AI bot has read llms.txt or a copy in this period.', $html );
+		$this->assertStringContainsString( 'Reads answered by a cache or CDN', $html );
+		$this->assertStringNotContainsString( '<table', $html );
+		$this->assertStringContainsString( 'Last 30 days', $html );
+	}
+
+	public function test_reads_tab_with_rows_and_period() {
+		global $wpdb;
+		Lifecycle::ensure_table();
+		$id = self::factory()->post->create( array( 'post_title' => 'Hello world' ) );
+		$wpdb->insert( // phpcs:ignore WordPress.DB
+			$wpdb->prefix . 'perfllms_reads',
+			array(
+				'read_at'   => gmdate( 'Y-m-d H:i:s' ),
+				'bot'       => 'claudebot',
+				'kind'      => 'md',
+				'object_id' => $id,
+				'status'    => 200,
+			)
+		);
+		$html = $this->render_reads( array( 'days' => '7' ) );
+		$this->assertSame( 2, substr_count( $html, '<table' ) );
+		$this->assertStringContainsString( 'Hello world', $html );
+		$this->assertMatchesRegularExpression( '/aria-current="page">Last 7 days/', $html );
+		$this->assertStringContainsString( 'A bot is recognised by the name it sends', $html );
+	}
+
+	public function test_reads_tab_with_10500_rows_stays_in_the_query_budget() {
+		global $wpdb;
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own switch.
+		}
+		Lifecycle::ensure_table();
+		$table = $wpdb->prefix . 'perfllms_reads';
+		$now   = gmdate( 'Y-m-d H:i:s' );
+		$ids   = self::factory()->post->create_many( 20 );
+		for ( $chunk = 0; $chunk < 21; $chunk++ ) {
+			$values = array();
+			for ( $i = 0; $i < 500; $i++ ) {
+				$values[] = $wpdb->prepare( '(%s,%s,%s,%d,200)', $now, 0 === $i % 2 ? 'gptbot' : 'claudebot', 'md', $ids[ $i % 20 ] );
+			}
+			$wpdb->query( "INSERT INTO `{$table}` (read_at,bot,kind,object_id,status) VALUES " . implode( ',', $values ) ); // phpcs:ignore WordPress.DB
+		}
+		$this->as_user( 'administrator' );
+		$wpdb->queries = array();
+		$html          = $this->render_reads();
+		$this->assertLessThanOrEqual( 8, count( $wpdb->queries ) );
+		$this->assertStringContainsString( '5,250', $html );
 	}
 }

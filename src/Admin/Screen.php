@@ -12,6 +12,7 @@ use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\Jobs;
 use Performant\LlmsTxt\Lifecycle;
 use Performant\LlmsTxt\Listed;
+use Performant\LlmsTxt\Reads;
 use Performant\LlmsTxt\LlmsTxt\Store;
 use Performant\LlmsTxt\Status;
 
@@ -93,12 +94,15 @@ final class Screen {
 	}
 
 	/**
-	 * The tabs, by query argument value. Milestone 1 has one.
+	 * The tabs, by query argument value. Reads stays last.
 	 *
 	 * @return array<string,string>
 	 */
 	public static function tabs(): array {
-		return array( 'llms' => __( 'llms.txt', 'performant-llms-txt' ) );
+		return array(
+			'llms'  => __( 'llms.txt', 'performant-llms-txt' ),
+			'reads' => __( 'Reads', 'performant-llms-txt' ),
+		);
 	}
 
 	/**
@@ -123,6 +127,12 @@ final class Screen {
 		if ( 'llms' === $tab ) {
 			$view['settings'] = self::settings_data();
 			$view['left_out'] = self::left_out_rows();
+		}
+		if ( 'reads' === $tab ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read-only period choice.
+			$view['days']   = 7 === absint( $_GET['days'] ?? 30 ) ? 7 : 30;
+			$view['by_bot'] = Reads::by_bot( $view['days'] );
+			$view['copies'] = Reads::top_copies( $view['days'] );
 		}
 		require __DIR__ . '/views/screen.php';
 	}

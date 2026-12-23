@@ -118,4 +118,83 @@ class ReadsTest extends WP_UnitTestCase {
 		Reads::trim_old();
 		$this->assertTrue( true, 'No error raised.' );
 	}
+
+	private function add_read( string $bot, string $kind, int $post_id, ?string $when = null ): void {
+		global $wpdb;
+		$wpdb->insert( // phpcs:ignore WordPress.DB
+			$this->table,
+			array(
+				'read_at'   => $when ?? gmdate( 'Y-m-d H:i:s' ),
+				'bot'       => $bot,
+				'kind'      => $kind,
+				'object_id' => $post_id,
+				'status'    => 200,
+			)
+		);
+	}
+
+	public function test_by_bot_counts_and_orders() {
+		$id = self::factory()->post->create( array( 'post_title' => 'Hello world' ) );
+		for ( $i = 0; $i < 3; $i++ ) {
+			$this->add_read( 'claudebot', 'md', $id );
+		}
+		$this->add_read( 'perplexitybot', 'md', $id );
+		$rows = Reads::by_bot( 30 );
+		$this->assertCount( 15, $rows );
+		$this->assertSame( 'claudebot', $rows[0]['bot'] );
+		$this->assertSame( 3, $rows[0]['copy_reads'] );
+		$this->assertSame( 'perplexitybot', $rows[1]['bot'] );
+		$this->assertSame( 1, $rows[1]['copy_reads'] );
+		$rest = array_slice( $rows, 2 );
+		$this->assertSame( array_fill( 0, 13, 0 ), array_column( $rest, 'copy_reads' ) );
+		$this->assertSame( 'gptbot', $rest[0]['bot'] );
+		$this->assertNull( $rest[0]['last_read'] );
+
+		$top = Reads::top_copies( 30 );
+		$this->assertCount( 1, $top );
+		$this->assertSame( 'Hello world', $top[0]['title'] );
+		$this->assertSame( 4, $top[0]['reads'] );
+		$this->assertSame( 2, $top[0]['bots'] );
+	}
+
+	public function test_the_period_and_unknown_bots() {
+		$this->add_read( 'gptbot', 'llms', 0, gmdate( 'Y-m-d H:i:s', time() - 10 * DAY_IN_SECONDS ) );
+		$this->add_read( 'gone-bot', 'llms', 0 );
+		$this->assertSame( 1, Reads::by_bot( 30 )[0]['llms_reads'] );
+		$this->assertSame( 0, Reads::by_bot( 7 )[0]['llms_reads'] );
+		$this->assertCount( 15, Reads::by_bot( 7 ) );
+		$this->assertSame( 1, Reads::by_bot( 99 )[0]['llms_reads'] );
+	}
+
+	public function test_top_copies_limit_and_order() {
+		for ( $n = 1; $n <= 25; $n++ ) {
+			$id = self::factory()->post->create();
+			for ( $i = 0; $i < $n; $i++ ) {
+				$this->add_read( 'gptbot', 'md', $id, gmdate( 'Y-m-d H:i:s', time() - $n * 60 ) );
+			}
+		}
+		$rows = Reads::top_copies( 30 );
+		$this->assertCount( 20, $rows );
+		$this->assertSame( array_reverse( range( 6, 25 ) ), array_column( $rows, 'reads' ) );
+	}
+
+	public function test_top_copies_tie_breaks_by_latest_read_and_names_a_deleted_page() {
+		$a = self::factory()->post->create();
+		$b = self::factory()->post->create();
+		$this->add_read( 'gptbot', 'md', $a, gmdate( 'Y-m-d H:i:s', time() - 100 ) );
+		$this->add_read( 'gptbot', 'md', $b );
+		wp_delete_post( $a, true );
+		$rows = Reads::top_copies( 7 );
+		$this->assertSame( $b, $rows[0]['post_id'] );
+		$this->assertSame( '(deleted page ' . $a . ')', $rows[1]['title'] );
+		$this->assertSame( '', $rows[1]['url'] );
+	}
+
+	public function test_a_missing_table_gives_no_rows() {
+		global $wpdb;
+		$wpdb->query( "DROP TABLE `{$this->table}`" ); // phpcs:ignore WordPress.DB
+		$this->assertSame( array(), Reads::top_copies( 30 ) );
+		$this->assertSame( 0, Reads::by_bot( 30 )[0]['llms_reads'] );
+		Lifecycle::ensure_table();
+	}
 }
