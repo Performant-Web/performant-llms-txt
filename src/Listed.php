@@ -173,7 +173,11 @@ final class Listed {
 		$offset = ( max( 1, $page ) - 1 ) * self::BATCH_SIZE;
 		$rows   = self::query( array( $type ), self::BATCH_SIZE + 1, $offset );
 		$more   = count( $rows ) > self::BATCH_SIZE;
-		$posts  = self::soft_filter( array_slice( $rows, 0, self::BATCH_SIZE ) );
+		$rows   = array_slice( $rows, 0, self::BATCH_SIZE );
+		if ( $rows && 'none' !== SeoPlugins::detected() ) {
+			update_meta_cache( 'post', wp_list_pluck( $rows, 'ID' ) );
+		}
+		$posts = self::soft_filter( $rows );
 		return array(
 			'posts' => $posts,
 			'more'  => $more,

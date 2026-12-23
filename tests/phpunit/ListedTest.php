@@ -12,7 +12,7 @@ use Performant\LlmsTxt\Listed;
 use WP_UnitTestCase;
 
 /**
- * Covers Listed and the SeoPlugins stub.
+ * Covers Listed.
  */
 class ListedTest extends WP_UnitTestCase {
 
