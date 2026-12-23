@@ -9,6 +9,7 @@ namespace Performant\LlmsTxt\Admin;
 
 use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Core\State;
+use Performant\LlmsTxt\Bots;
 use Performant\LlmsTxt\Jobs;
 use Performant\LlmsTxt\Lifecycle;
 use Performant\LlmsTxt\Listed;
@@ -104,6 +105,7 @@ final class Screen {
 		return array(
 			'llms'     => __( 'llms.txt', 'performant-llms-txt' ),
 			'markdown' => __( 'Markdown copies', 'performant-llms-txt' ),
+			'bots'     => __( 'AI bots', 'performant-llms-txt' ),
 			'reads'    => __( 'Reads', 'performant-llms-txt' ),
 		);
 	}
@@ -134,6 +136,10 @@ final class Screen {
 		}
 		if ( 'markdown' === $tab ) {
 			$view['markdown'] = self::markdown_data();
+		}
+		if ( 'bots' === $tab ) {
+			$view['blocked'] = array_map( 'strval', (array) Settings::value( 'blocked' ) );
+			$view['groups']  = Bots::groups();
 		}
 		if ( 'reads' === $tab ) {
 			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read-only period choice.
