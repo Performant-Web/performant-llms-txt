@@ -95,11 +95,19 @@ class SettingsTest extends WP_UnitTestCase {
 		Settings::update(
 			array(
 				'left_out' => array( 5, 3, 5 ),
-				'blocked'  => array( 'b', 'a', 'b' ),
+				'blocked'  => array( 'claudebot', 'gptbot', 'claudebot' ),
 			)
 		);
 		$this->assertSame( array( 5, 3 ), Settings::value( 'left_out' ) );
-		$this->assertSame( array( 'b', 'a' ), Settings::value( 'blocked' ) );
+		$this->assertSame( array( 'gptbot', 'claudebot' ), Settings::value( 'blocked' ) );
+	}
+
+	public function test_an_unknown_bot_is_a_wp_error_and_nothing_is_stored() {
+		delete_option( 'perfllms_settings' );
+		$result = Settings::update( array( 'blocked' => array( 'nope' ) ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'perfllms_unknown_bot', $result->get_error_code() );
+		$this->assertFalse( get_option( 'perfllms_settings' ) );
 	}
 
 	public function test_unknown_keys_are_ignored() {

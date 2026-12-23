@@ -51,15 +51,16 @@ final class Lifecycle {
 	}
 
 	/**
-	 * A switch was already on: hold the file until a build, and start the live states and the refresh over (SPEC §14).
+	 * A switch was on or a bot ticked: hold the file until a build, and start the live states and the refresh over (SPEC §14).
 	 *
 	 * @return void
 	 */
 	private static function reactivate(): void {
-		if ( '1' !== (string) get_option( 'perfllms_llms_on' ) && '1' !== (string) get_option( 'perfllms_md_on' ) ) {
+		$switched = '1' === (string) get_option( 'perfllms_llms_on' ) || '1' === (string) get_option( 'perfllms_md_on' );
+		if ( ! $switched && ! Settings::value( 'blocked' ) ) {
 			return;
 		}
-		if ( null !== Store::get() ) {
+		if ( $switched && null !== Store::get() ) {
 			Store::hold();
 			Store::flag_stale();
 		}

@@ -7,6 +7,7 @@
 
 namespace Performant\LlmsTxt\Tests;
 
+use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\Lifecycle;
 use Performant\LlmsTxt\LiveCheck;
@@ -219,5 +220,24 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertNull( State::value( 'live' ) );
 		$this->assertFalse( wp_next_scheduled( 'perfllms_refresh' ) );
 		$this->assertFalse( Store::is_stale() );
+	}
+
+	public function test_reactivation_with_a_bot_ticked_and_both_switches_off_marks_unchecked() {
+		update_option( 'perfllms_llms_on', '0' );
+		update_option( 'perfllms_md_on', '0' );
+		Settings::update( array( 'blocked' => array( 'gptbot' ) ) );
+		Lifecycle::activate();
+		foreach ( array( 'llms', 'md', 'robots' ) as $feature ) {
+			$this->assertSame( 'unchecked', LiveCheck::stored( $feature )['state'] );
+		}
+		$this->assertSame( array( 'gptbot' ), Settings::value( 'blocked' ) );
+		delete_option( Settings::OPTION );
+	}
+
+	public function test_first_activation_ticks_no_bot() {
+		delete_option( Settings::OPTION );
+		Lifecycle::activate();
+		$this->assertSame( array(), Settings::value( 'blocked' ) );
+		$this->assertNull( State::value( 'live' ) );
 	}
 }
