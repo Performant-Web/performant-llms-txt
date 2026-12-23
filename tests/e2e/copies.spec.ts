@@ -1,5 +1,5 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { forgetOurOptions, runJobQueue, wpCli } from './utils/debug-log';
+import { forgetOurOptions, runDueCron, runJobQueue, wpCli } from './utils/debug-log';
 import { lab } from './utils/lab';
 import { setPluginStatus } from './utils/main-flow';
 
@@ -28,7 +28,9 @@ test.describe( 'Markdown copies', () => {
 		await page.getByRole( 'button', { name: 'Build preview' } ).click();
 		await expect
 			.poll( async () => {
+				// The lab blocks WP-Cron's loopback spawn, so run a WP-Cron fallback build here as well.
 				runJobQueue();
+				runDueCron();
 				return page.getByRole( 'textbox', { name: 'llms.txt' } ).isVisible();
 			}, { timeout: 60_000, intervals: [ 2_000 ] } )
 			.toBe( true );
@@ -39,7 +41,9 @@ test.describe( 'Markdown copies', () => {
 		const header = page.locator( '[data-perfllms-notice]' ).first();
 		await expect
 			.poll( async () => {
+				// The lab blocks WP-Cron's loopback spawn, so run a WP-Cron fallback build here as well.
 				runJobQueue();
+				runDueCron();
 				return ( await header.textContent() ) ?? '';
 			}, { timeout: 120_000, intervals: [ 3_000 ] } )
 			.toContain( 'llms.txt is live with' );
@@ -50,7 +54,9 @@ test.describe( 'Markdown copies', () => {
 		await page.getByLabel( 'Publish a Markdown copy of every listed page' ).check();
 		await expect
 			.poll( async () => {
+				// The lab blocks WP-Cron's loopback spawn, so run a WP-Cron fallback build here as well.
 				runJobQueue();
+				runDueCron();
 				return ( await header.textContent() ) ?? '';
 			}, { timeout: 120_000, intervals: [ 3_000 ] } )
 			.toContain( 'Markdown copies are live.' );
