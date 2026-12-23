@@ -177,30 +177,52 @@ final class Lifecycle {
 			self::cleanup_site();
 			return;
 		}
-		// A network-wide cleanup (WP-CLI, milestone 5) may already have done the walk.
+		// A network-wide cleanup (`wp performant-llms cleanup --network`) may already have done the walk.
 		if ( false === get_site_option( self::CLEANED_OPTION, false ) ) {
-			$offset = 0;
-			do {
-				$ids = get_sites(
-					array(
-						'fields'  => 'ids',
-						'number'  => self::PAGE,
-						'offset'  => $offset,
-						'orderby' => 'id',
-						'order'   => 'ASC',
-					)
-				);
-				foreach ( $ids as $id ) {
-					switch_to_blog( (int) $id );
-					self::cleanup_site();
-					restore_current_blog();
-				}
-				$offset += self::PAGE;
-
-				$more = count( $ids ) === self::PAGE;
-			} while ( $more );
+			self::walk_sites();
 		}
 		delete_site_option( self::CLEANED_OPTION );
+	}
+
+	/**
+	 * Clean every site of the network, then mark the network cleaned so uninstall skips its walk.
+	 *
+	 * @return int The number of sites cleaned.
+	 */
+	public static function cleanup_network(): int {
+		$count = self::walk_sites();
+		update_site_option( self::CLEANED_OPTION, 1 );
+		return $count;
+	}
+
+	/**
+	 * Clean each site, 100 at a time in id order.
+	 *
+	 * @return int The number of sites.
+	 */
+	private static function walk_sites(): int {
+		$offset = 0;
+		$count  = 0;
+		do {
+			$ids = get_sites(
+				array(
+					'fields'  => 'ids',
+					'number'  => self::PAGE,
+					'offset'  => $offset,
+					'orderby' => 'id',
+					'order'   => 'ASC',
+				)
+			);
+			foreach ( $ids as $id ) {
+				switch_to_blog( (int) $id );
+				self::cleanup_site();
+				restore_current_blog();
+				++$count;
+			}
+			$offset += self::PAGE;
+			$more    = count( $ids ) === self::PAGE;
+		} while ( $more );
+		return $count;
 	}
 
 	/**
