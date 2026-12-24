@@ -90,6 +90,8 @@ class LlmsTabTest extends WP_UnitTestCase {
 		Settings::update( array( 'left_out' => $ids ) );
 		$wpdb->queries = array();
 		$html          = $this->render();
+		$this->assertTrue( SAVEQUERIES, 'The query log is only filled when SAVEQUERIES is on.' );
+		$this->assertNotEmpty( $wpdb->queries, 'An empty log would pass the budget without counting anything.' );
 		$this->assertLessThanOrEqual( 8, count( $wpdb->queries ) );
 		$this->assertSame( 1000, substr_count( $html, 'Put back' ) );
 	}
