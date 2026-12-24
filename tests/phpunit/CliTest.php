@@ -36,6 +36,8 @@ class CliTest extends WP_UnitTestCase {
 		perfllms_lab_fail_build( false );
 		$wpdb->query( 'DROP TABLE IF EXISTS `' . $wpdb->prefix . 'perfllms_reads`' ); // phpcs:ignore WordPress.DB
 		$wpdb->query( 'COMMIT' ); // phpcs:ignore WordPress.DB
+		// A failed cleanup test must not leave the network flag set: ensure_table() would then do nothing in later tests.
+		delete_site_option( Lifecycle::CLEANED_OPTION );
 		parent::tear_down();
 	}
 
@@ -171,31 +173,99 @@ class CliTest extends WP_UnitTestCase {
 		if ( ! is_multisite() ) {
 			$this->markTestSkipped( 'Multisite only.' );
 		}
+		global $wpdb;
 		$ids   = self::factory()->blog->create_many( 2 );
 		$ids[] = get_current_blog_id();
-		foreach ( $ids as $id ) {
-			switch_to_blog( $id );
-			update_option( 'perfllms_state', 'x' );
-			update_option( 'perfllms_llms_on', '1' );
-			restore_current_blog();
-		}
-		switch_to_blog( $ids[0] );
-		update_option( 'perfllms_settings', wp_json_encode( array( 'keep_data' => true ) ) );
-		restore_current_blog();
+		$this->seed_network( $ids );
 
 		$this->assertSame( count( get_sites() ), Lifecycle::cleanup_network() );
-		foreach ( $ids as $i => $id ) {
-			switch_to_blog( $id );
-			$this->assertFalse( get_option( 'perfllms_state', false ) );
-			$kept = false !== get_option( 'perfllms_llms_on', false ); // Only the first site ticked "Keep data".
-			$this->assertSame( 0 === $i, $kept );
-			restore_current_blog();
-		}
+		$this->assert_network_cleaned( $ids );
 		$this->assertNotFalse( get_site_option( Lifecycle::CLEANED_OPTION, false ) );
 
+		// After a network cleanup, uninstall() makes no walk: an option re-added on a cleaned site survives it.
+		switch_to_blog( $ids[1] );
 		update_option( 'perfllms_state', 'y' );
+		restore_current_blog();
 		Lifecycle::uninstall();
+		switch_to_blog( $ids[1] );
 		$this->assertSame( 'y', get_option( 'perfllms_state' ) );
+		restore_current_blog();
 		$this->assertFalse( get_site_option( Lifecycle::CLEANED_OPTION, false ) );
+
+		switch_to_blog( $ids[0] ); // The kept site keeps its reads table; drop it so the test leaves nothing behind.
+		$wpdb->query( 'DROP TABLE IF EXISTS `' . $wpdb->prefix . Lifecycle::TABLE . '`' ); // phpcs:ignore WordPress.DB
+		restore_current_blog();
+	}
+
+	/**
+	 * Gives each site a table, a read row and the owner's data. Only the first site ticks "Keep data".
+	 *
+	 * @param int[] $ids The blog ids, the first one kept.
+	 * @return void
+	 */
+	private function seed_network( array $ids ): void {
+		global $wpdb;
+		foreach ( $ids as $i => $id ) {
+			switch_to_blog( $id );
+			// A table left by an earlier run (DDL is not rolled back) would keep its old rows.
+			$wpdb->query( 'DROP TABLE IF EXISTS `' . $wpdb->prefix . Lifecycle::TABLE . '`' ); // phpcs:ignore WordPress.DB
+			Lifecycle::ensure_table();
+			update_option( 'perfllms_state', 'x' );
+			update_option( 'perfllms_llms_on', '1' );
+			update_option( 'perfllms_file', 'stored file' );
+			update_option( 'perfllms_events', 'log line' );
+			update_option( 'perfllms_settings', wp_json_encode( array( 'keep_data' => 0 === $i ) ) );
+			$this->insert_read();
+			restore_current_blog();
+		}
+	}
+
+	/**
+	 * The cleaned sites lose their data and table; the first site keeps all of it.
+	 *
+	 * @param int[] $ids The blog ids, the first one kept.
+	 * @return void
+	 */
+	private function assert_network_cleaned( array $ids ): void {
+		foreach ( $ids as $i => $id ) {
+			switch_to_blog( $id );
+			$kept = 0 === $i;
+			$this->assertFalse( get_option( 'perfllms_state', false ) );
+			foreach ( array( 'perfllms_llms_on', 'perfllms_settings', 'perfllms_file', 'perfllms_events' ) as $name ) {
+				$present = false !== get_option( $name, false );
+				$this->assertSame( $kept, $present, $name );
+			}
+			$this->assertSame( $kept, $this->table_exists() );
+			if ( $kept ) {
+				$this->assertSame( 1, $this->read_rows() );
+			}
+			restore_current_blog();
+		}
+	}
+
+	private function insert_read(): void {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->insert(
+			$wpdb->prefix . Lifecycle::TABLE,
+			array(
+				'read_at'   => current_time( 'mysql', true ),
+				'bot'       => 'gptbot',
+				'kind'      => 'llms',
+				'object_id' => 0,
+				'status'    => 200,
+			)
+		);
+	}
+
+	private function read_rows(): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . $wpdb->prefix . Lifecycle::TABLE . '`' ); // phpcs:ignore WordPress.DB
+	}
+
+	private function table_exists(): bool {
+		global $wpdb;
+		$table = $wpdb->prefix . Lifecycle::TABLE;
+		return $table === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.NotPrepared
 	}
 }
