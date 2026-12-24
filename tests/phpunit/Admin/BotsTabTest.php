@@ -158,6 +158,7 @@ class BotsTabTest extends WP_UnitTestCase {
 			$wpdb->queries,
 			static fn( $q ) => str_contains( (string) $q[2], 'Performant\\LlmsTxt' )
 		);
+		$this->assertNotEmpty( $ours, 'no query of ours was recorded, so the budget would pass with nothing counted' );
 		$this->assertLessThanOrEqual( 8, count( $ours ) );
 	}
 }
