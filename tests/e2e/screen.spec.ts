@@ -150,8 +150,18 @@ test.describe( 'Screen', () => {
 		wpCli( 'option update perfllms_lab_live live' );
 		const publish = page.getByLabel( 'Publish llms.txt at' );
 		await expect( publish ).not.toBeChecked();
-		await publish.check();
-		await untilBuilt( async () => ( ( await page.locator( '[data-perfllms-notice]' ).first().textContent() ) ?? '' ).includes( 'llms.txt is live with' ) );
+		const [ saved ] = await Promise.all( [
+			page.waitForResponse( ( r ) => r.url().includes( '/performant-llms/v1/llms' ) && r.request().method() === 'POST' ),
+			publish.check(), // The screen reloads once the build it starts has ended; the poll below runs it.
+		] );
+		expect( saved.ok() ).toBe( true );
+		let seen = '';
+		await untilBuilt( async () => {
+			seen = ( await page.locator( '[data-perfllms-notice]' ).first().textContent() ) ?? '';
+			return seen.includes( 'llms.txt is live with' );
+		} ).catch( ( e ) => {
+			throw new Error( `Last notice: "${ seen }" / ${ wpCli( 'option get perfllms_lab_live' ).trim() } / ${ e.message }` );
+		} );
 		await expect( page.locator( '[data-perfllms-notice]' ).first() ).toHaveAttribute( 'data-perfllms-notice', 'green' );
 
 		// The file is held until the build that the switch started ends.
