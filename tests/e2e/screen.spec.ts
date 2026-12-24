@@ -35,11 +35,13 @@ async function buildAndRebuild( page: Page ): Promise< void > {
 	const before = await builtLine.textContent();
 
 	// Built lines carry the time, so a click that does nothing leaves the line as it was.
-	const queued = page.waitForResponse( ( r ) => r.url().includes( '/performant-llms/v1/build' ) && r.request().method() === 'POST' );
-	const reloaded = page.waitForEvent( 'load' ); // The screen reloads itself after the click.
-	await page.getByRole( 'button', { name: 'Rebuild now' } ).click();
-	expect( ( await queued ).status() ).toBe( 202 );
-	await reloaded;
+	// Waits are awaited with the click, so a failed assertion below never leaves one pending.
+	const [ queued ] = await Promise.all( [
+		page.waitForResponse( ( r ) => r.url().includes( '/performant-llms/v1/build' ) && r.request().method() === 'POST' ),
+		page.waitForEvent( 'load' ), // The screen reloads itself after the click.
+		page.getByRole( 'button', { name: 'Rebuild now' } ).click(),
+	] );
+	expect( queued.status() ).toBe( 202 );
 	await expect
 		.poll( async () => {
 			runJobQueue();
@@ -77,11 +79,12 @@ test.describe( 'Screen', () => {
 
 		const keep = page.getByLabel( 'Keep data when the plugin is deleted' );
 		await expect( keep ).not.toBeChecked();
-		const saved = page.waitForResponse( ( r ) => r.url().includes( '/performant-llms/v1/settings' ) && r.request().method() === 'POST' );
-		const reloaded = page.waitForEvent( 'load' ); // The screen reloads itself after a save.
-		await keep.check();
-		expect( ( await saved ).ok() ).toBe( true );
-		await reloaded;
+		const [ saved ] = await Promise.all( [
+			page.waitForResponse( ( r ) => r.url().includes( '/performant-llms/v1/settings' ) && r.request().method() === 'POST' ),
+			page.waitForEvent( 'load' ), // The screen reloads itself after a save.
+			keep.check(),
+		] );
+		expect( saved.ok() ).toBe( true );
 		await expect( keep ).toBeChecked();
 	} );
 
@@ -147,8 +150,19 @@ test.describe( 'Screen', () => {
 		wpCli( 'option update perfllms_lab_live live' );
 		const publish = page.getByLabel( 'Publish llms.txt at' );
 		await expect( publish ).not.toBeChecked();
-		await publish.check();
-		await untilBuilt( async () => ( ( await page.locator( '[data-perfllms-notice]' ).first().textContent() ) ?? '' ).includes( 'llms.txt is live with' ) );
+		const [ saved ] = await Promise.all( [
+			page.waitForResponse( ( r ) => r.url().includes( '/performant-llms/v1/llms' ) && r.request().method() === 'POST' ),
+			publish.check(), // The screen reloads once the build it starts has ended; the poll below runs it.
+		] );
+		expect( saved.ok() ).toBe( true );
+		let seen = '';
+		await untilBuilt( async () => {
+			seen = ( await page.locator( '[data-perfllms-notice]' ).first().textContent() ) ?? '';
+			return seen.includes( 'llms.txt is live with' );
+		} ).catch( ( e ) => {
+			const jobs = wpCli( 'action-scheduler list --group=performant-llms-txt --fields=hook,status,claim_id --format=csv' ).trim();
+			throw new Error( `Last notice: "${ seen.trim() }" / on=${ wpCli( 'option get perfllms_llms_on' ).trim() } / jobs: ${ jobs } / ${ e.message }` );
+		} );
 		await expect( page.locator( '[data-perfllms-notice]' ).first() ).toHaveAttribute( 'data-perfllms-notice', 'green' );
 
 		// The file is held until the build that the switch started ends.
