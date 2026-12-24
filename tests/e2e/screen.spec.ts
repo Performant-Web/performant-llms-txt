@@ -160,7 +160,8 @@ test.describe( 'Screen', () => {
 			seen = ( await page.locator( '[data-perfllms-notice]' ).first().textContent() ) ?? '';
 			return seen.includes( 'llms.txt is live with' );
 		} ).catch( ( e ) => {
-			throw new Error( `Last notice: "${ seen }" / ${ wpCli( 'option get perfllms_lab_live' ).trim() } / ${ e.message }` );
+			const jobs = wpCli( 'action-scheduler list --group=performant-llms-txt --fields=hook,status,claim_id --format=csv' ).trim();
+			throw new Error( `Last notice: "${ seen.trim() }" / on=${ wpCli( 'option get perfllms_llms_on' ).trim() } / jobs: ${ jobs } / ${ e.message }` );
 		} );
 		await expect( page.locator( '[data-perfllms-notice]' ).first() ).toHaveAttribute( 'data-perfllms-notice', 'green' );
 
