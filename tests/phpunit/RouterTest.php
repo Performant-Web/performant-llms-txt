@@ -8,6 +8,7 @@
 namespace Performant\LlmsTxt\Tests;
 
 use Performant\LlmsTxt\Lifecycle;
+use Performant\LlmsTxt\Listed;
 use Performant\LlmsTxt\LlmsTxt\Store;
 use Performant\LlmsTxt\Reads;
 use Performant\LlmsTxt\Router;
@@ -185,10 +186,84 @@ class RouterTest extends WP_UnitTestCase {
 
 	public function test_copies_off_is_null_with_no_queries() {
 		self::factory()->post->create( array( 'post_name' => 'hello-world' ) );
-		update_option( 'perfllms_md_on', 0 );
-		$GLOBALS['wpdb']->queries = array();
+		$this->warm_options();
+		$before = $GLOBALS['wpdb']->num_queries;
 		$this->assertNull( Router::answer_for( 'GET', '/hello-world.md', array() ) );
-		$this->assertCount( 0, $GLOBALS['wpdb']->queries );
+		$this->assertSame( $before, $GLOBALS['wpdb']->num_queries );
+	}
+
+	public function test_private_left_out_and_posts_page_addresses_give_null() {
+		$this->copies_on();
+		self::factory()->post->create(
+			array(
+				'post_name'   => 'private-note',
+				'post_status' => 'private',
+			)
+		);
+		$left_out = self::factory()->post->create( array( 'post_name' => 'left-out-note' ) );
+		$this->assertSame( 200, Router::answer_for( 'GET', '/left-out-note.md', array() )['status'] );
+		Listed::leave_out( (string) $left_out );
+		$posts_page = self::factory()->post->create(
+			array(
+				'post_type' => 'page',
+				'post_name' => 'news',
+			)
+		);
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_for_posts', $posts_page );
+		foreach ( array( '/private-note.md', '/left-out-note.md', '/news.md' ) as $uri ) {
+			$this->assertNull( Router::answer_for( 'GET', $uri, array() ), $uri );
+		}
+	}
+
+	public function test_index_md_is_null_when_the_front_shows_posts() {
+		$this->copies_on();
+		$front = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		update_option( 'page_on_front', $front );
+		update_option( 'show_on_front', 'posts' );
+		$this->assertNull( Router::answer_for( 'GET', '/index.md', array() ) );
+	}
+
+	public function test_sub_folder_home_copy_lives_under_the_folder() {
+		update_option( 'home', 'https://example.test/blog' );
+		$this->copies_on();
+		self::factory()->post->create( array( 'post_name' => 'hello-world' ) );
+		$this->assertSame( 200, Router::answer_for( 'GET', '/blog/hello-world.md', array() )['status'] );
+		$this->assertNull( Router::answer_for( 'GET', '/hello-world.md', array() ) );
+	}
+
+	public function test_a_changed_slug_moves_the_copy_address() {
+		$this->copies_on();
+		$id = self::factory()->post->create( array( 'post_name' => 'old-slug' ) );
+		$this->assertSame( 200, Router::answer_for( 'GET', '/old-slug.md', array() )['status'] );
+		wp_update_post(
+			array(
+				'ID'        => $id,
+				'post_name' => 'new-slug',
+			)
+		);
+		$this->assertSame( 200, Router::answer_for( 'GET', '/new-slug.md', array() )['status'] );
+		$this->assertNull( Router::answer_for( 'GET', '/old-slug.md', array() ) );
+	}
+
+	public function test_head_has_the_same_headers_as_get_and_renders_nothing() {
+		$this->copies_on();
+		self::factory()->post->create( array( 'post_name' => 'hello-world' ) );
+		$calls = 0;
+		add_filter(
+			'the_content',
+			static function ( $c ) use ( &$calls ) {
+				++$calls;
+				return $c;
+			}
+		);
+		$get   = Router::answer_for( 'GET', '/hello-world.md', array() );
+		$calls = 0;
+		$head  = Router::answer_for( 'HEAD', '/hello-world.md', array() );
+		$this->assertSame( 200, $head['status'] );
+		$this->assertSame( $get['headers'], $head['headers'] );
+		$this->assertSame( '', $head['body'] );
+		$this->assertSame( 0, $calls );
 	}
 
 	public function test_if_modified_since_gives_304_without_rendering() {
@@ -217,12 +292,14 @@ class RouterTest extends WP_UnitTestCase {
 			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own switch.
 		}
 		wp_cache_flush();
+		$this->assertTrue( SAVEQUERIES, 'The query log must be on, or the count below proves nothing.' );
 		$GLOBALS['wpdb']->queries = array();
 		$this->assertSame( 200, Router::answer_for( 'GET', '/hello-world.md', array() )['status'] );
 		// SPEC §10: ours are the queries whose stack passes through our code, not through the lookups of the post.
+		// The lookups are whole frames (url_to_postid, get_post, the_content), so get_posts() and get_post_meta() still count.
 		$ours = array_filter(
 			$GLOBALS['wpdb']->queries,
-			static fn( $q ) => false !== strpos( $q[2], 'Performant\\LlmsTxt' ) && ! preg_match( '/url_to_postid|get_post|the_content/', $q[2] )
+			static fn( $q ) => false !== strpos( $q[2], 'Performant\\LlmsTxt' ) && ! preg_match( "/(?:^|, )(?:url_to_postid|get_post|apply_filters\\('the_content'\\))(?:, |\$)/", $q[2] )
 		);
 		$this->assertLessThanOrEqual( 4, count( $ours ), implode( "\n", array_column( $ours, 0 ) ) );
 	}

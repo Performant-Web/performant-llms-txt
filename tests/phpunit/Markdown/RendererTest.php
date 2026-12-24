@@ -51,6 +51,19 @@ class RendererTest extends WP_UnitTestCase {
 		$this->assertLessThan( Renderer::MAX_BYTES + 1000, strlen( $copy ) );
 	}
 
+	/**
+	 * The cut is on the HTML: exactly MAX_BYTES of it reach the converter, so exactly that many whole 17-byte units survive.
+	 */
+	public function test_the_cut_keeps_exactly_max_bytes_of_html() {
+		$unit = '<p>abcdefghij</p>'; // 17 bytes; 4 MB is not a multiple of it, so the page is about 4 MB.
+		$html = str_repeat( $unit, intdiv( 4 * 1024 * 1024, strlen( $unit ) ) );
+		add_filter( 'the_content', static fn() => $html, PHP_INT_MAX );
+		$id   = self::factory()->post->create();
+		$copy = Renderer::copy( get_post( $id ) );
+		$this->assertSame( intdiv( Renderer::MAX_BYTES, strlen( $unit ) ), substr_count( $copy, 'abcdefghij' ) );
+		$this->assertStringEndsWith( "\n\n(This copy stops here. The page is longer.)\n", $copy );
+	}
+
 	public function test_an_empty_page_is_the_title_and_source_only() {
 		$id = self::factory()->post->create(
 			array(
