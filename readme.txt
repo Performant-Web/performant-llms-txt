@@ -27,7 +27,7 @@ Performant LLMs.txt is in development and not yet released.
 * New: the Reads tab shows which listed AI bots read llms.txt and the copies in the last 7 or 30 days.
 * New: pages that Yoast SEO or Rank Math mark noindex are left out, and their descriptions are used in llms.txt (a plain % sign in a description is kept).
 * New: a switch on the llms.txt tab publishes the file after a fresh build; switching it off keeps the file and stops answering.
-* New: Check live files asks your site for its own llms.txt and shows whether it is live, with the cause and fix when it is not; it also runs once after you switch llms.txt on.
+* New: Check live files asks your site for its own llms.txt and shows whether it is live, with the cause and fix when it is not; it also runs once after you switch llms.txt on, and stops waiting after three failed status calls or five minutes of building, then shows the real state.
 * New: the Markdown copies tab switches the copies on and off, shows an example address and its live state, and checks once after you switch them on; while copies are on, llms.txt links to them.
 * New: robots.txt asks the AI bots you tick to stay away, one User-agent line each and one Disallow: /, after any rules WordPress or other plugins add. Nothing is added while no bot is ticked or the plugin is inactive.
 * New: Copy diagnostics on every tab, and a Site Health → Info section for the plugin: the environment, this plugin's state, and the last 20 log lines, with no addresses, titles or messages. Nothing is sent anywhere.
