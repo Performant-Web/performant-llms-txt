@@ -10,13 +10,27 @@
 		}
 	}
 
+	// Bounds of the wait after a switch-on (SPEC §6.8). Past either limit the wait ends with no check,
+	// and the reloaded header shows the real state, so the button is never left disabled.
+	const POLL_MS = 2000;
+	const MAX_FAILED_POLLS = 3;
+	const MAX_RUNNING_POLLS = 150;
+
 	function checkAfterBuild() {
 		return new Promise( function ( resolve ) {
+			let failures = 0;
+			let running = 0;
 			const wait = function () {
 				apiFetch( { path: NS + 'status' } ).then(
 					function ( status ) {
+						failures = 0;
 						if ( status.build.running ) {
-							window.setTimeout( wait, 2000 );
+							running++;
+							if ( running >= MAX_RUNNING_POLLS ) {
+								resolve();
+								return;
+							}
+							window.setTimeout( wait, POLL_MS );
 							return;
 						}
 						apiFetch( { path: NS + 'check', method: 'POST' } ).then(
@@ -25,7 +39,12 @@
 						);
 					},
 					function () {
-						window.setTimeout( wait, 2000 );
+						failures++;
+						if ( failures >= MAX_FAILED_POLLS ) {
+							resolve();
+							return;
+						}
+						window.setTimeout( wait, POLL_MS );
 					}
 				);
 			};

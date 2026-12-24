@@ -190,6 +190,21 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $count );
 	}
 
+	public function test_status_makes_no_request() {
+		$count = 0;
+		add_filter(
+			'pre_http_request',
+			static function ( $pre ) use ( &$count ) {
+				++$count;
+				return $pre;
+			}
+		);
+		update_option( 'perfllms_llms_on', '1' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( 200, $this->call( 'GET', '/status' )->get_status() );
+		$this->assertSame( 0, $count );
+	}
+
 	public function test_llms_invalid_values_are_400_and_change_nothing() {
 		$bad = array(
 			array( 'per_section' => 0 ),
