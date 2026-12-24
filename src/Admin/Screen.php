@@ -135,7 +135,7 @@ final class Screen {
 			'base_url'    => admin_url( 'options-general.php?page=' . self::SLUG ),
 			'record'      => Store::get(),
 			'keep'        => (bool) Settings::value( 'keep_data' ),
-			'diagnostics' => Status::diagnostics_text( $states, $header ),
+			'diagnostics' => Status\Fields::diagnostics_text( $states, $header ),
 		);
 		if ( 'llms' === $tab ) {
 			$view['settings'] = self::settings_data();

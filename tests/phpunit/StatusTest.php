@@ -304,7 +304,7 @@ class StatusTest extends WP_UnitTestCase {
 	}
 
 	public function test_diagnostics_on_a_fresh_site() {
-		$d = Status::diagnostics();
+		$d = Status\Fields::diagnostics();
 		$this->assertSame( 'off', $d['llms.txt'] );
 		$this->assertSame( 'off, never', $d['Live llms'] );
 		$this->assertSame( 'no file built', $d['File'] );
@@ -337,7 +337,7 @@ class StatusTest extends WP_UnitTestCase {
 				'left_out' => array( $title, $title + 1 ),
 			)
 		);
-		$d = Status::diagnostics();
+		$d = Status\Fields::diagnostics();
 		$this->assertSame( '7', $d['File entries'] );
 		$this->assertSame( '2023-11-14T22:13:20Z', $d['File built UTC'] );
 		$this->assertSame( 'no', $d['File cap reached'] );
@@ -345,10 +345,17 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertSame( 'yes', $d['Summary set'] );
 		$this->assertSame( 'yes', $d['llms.txt in site folder'] );
 		$this->assertSame( 'no', $d['robots.txt in site folder'] );
-		$block = Status::diagnostics_text();
+		$block = Status\Fields::diagnostics_text();
 		$this->assertStringNotContainsString( 'Zebra', $block );
 		$this->assertStringNotContainsString( $dir, $block );
 		$this->assertStringNotContainsString( 'Hidden summary', $block );
+		// Only the home URL's host may appear in the block (issue #93 acceptance criteria).
+		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+		preg_match_all( '#https?://[^\s/]*#', $block, $urls );
+		$this->assertNotEmpty( $urls[0] );
+		foreach ( $urls[0] as $url ) {
+			$this->assertSame( $host, wp_parse_url( $url, PHP_URL_HOST ) );
+		}
 		wp_delete_file( $dir . '/llms.txt' );
 		$this->assertTrue( rmdir( $dir ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 	}
@@ -363,14 +370,14 @@ class StatusTest extends WP_UnitTestCase {
 				return $sql;
 			}
 		);
-		$this->assertSame( 'table missing: Table is full', Status::diagnostics()['Read rows'] );
+		$this->assertSame( 'table missing: Table is full', Status\Fields::diagnostics()['Read rows'] );
 		foreach ( $seen as $sql ) {
 			$this->assertStringNotContainsString( 'COUNT(*)', $sql );
 		}
 	}
 
 	public function test_debug_information_adds_our_section_only() {
-		$info = Status::debug_information( array( 'wp-core' => array( 'label' => 'WordPress' ) ) );
+		$info = Status\Fields::debug_information( array( 'wp-core' => array( 'label' => 'WordPress' ) ) );
 		$this->assertSame( array( 'wp-core', 'performant-llms-txt' ), array_keys( $info ) );
 		$this->assertSame( 'WordPress', $info['wp-core']['label'] );
 		$this->assertSame( 'Performant LLMs.txt', $info['performant-llms-txt']['label'] );
