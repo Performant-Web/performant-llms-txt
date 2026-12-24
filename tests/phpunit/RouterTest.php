@@ -329,4 +329,19 @@ class RouterTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $wpdb->num_queries - $before );
 		$this->assertSame( $id, $answer['object_id'] );
 	}
+
+	public function test_only_a_get_that_gets_200_or_304_is_recorded() {
+		$this->assertTrue( Router::should_record( 'GET', 200 ) );
+		$this->assertTrue( Router::should_record( 'GET', 304 ) );
+		$this->assertFalse( Router::should_record( 'HEAD', 200 ) );
+		$this->assertFalse( Router::should_record( 'HEAD', 304 ) );
+		$this->assertFalse( Router::should_record( 'GET', 404 ) );
+		$this->assertFalse( Router::should_record( 'POST', 200 ) );
+	}
+
+	public function test_a_head_answer_for_llms_txt_is_not_recorded() {
+		$answer = Router::answer_for( 'HEAD', '/llms.txt', array() );
+		$this->assertSame( 200, $answer['status'] );
+		$this->assertFalse( Router::should_record( 'HEAD', $answer['status'] ) );
+	}
 }

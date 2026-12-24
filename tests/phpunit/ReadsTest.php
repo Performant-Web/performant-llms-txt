@@ -77,15 +77,13 @@ class ReadsTest extends WP_UnitTestCase {
 				return 1000;
 			}
 		);
+		// One batched INSERT of 1,499 rows, so the seed never depends on the size of information_schema.
 		$wpdb->query( "ALTER TABLE `{$this->table}` AUTO_INCREMENT = 1" ); // phpcs:ignore WordPress.DB
-		$wpdb->query( "INSERT INTO `{$this->table}` (read_at, bot, kind, object_id, status) SELECT NOW(), 'gptbot', 'llms', 0, 200 FROM (SELECT 1 FROM information_schema.columns LIMIT 1500) t" ); // phpcs:ignore WordPress.DB
-		$max = (int) $wpdb->get_var( "SELECT MAX(id) FROM `{$this->table}`" ); // phpcs:ignore WordPress.DB
-		if ( $max < 1499 ) {
-			$this->markTestSkipped( 'Could not seed 1,499 rows.' );
-		}
-		$wpdb->query( "DELETE FROM `{$this->table}` WHERE id > 1499" ); // phpcs:ignore WordPress.DB
-		$wpdb->query( "ALTER TABLE `{$this->table}` AUTO_INCREMENT = 1500" ); // phpcs:ignore WordPress.DB
+		$values = implode( ',', array_fill( 0, 1499, "(NOW(), 'gptbot', 'llms', 0, 200)" ) );
+		$wpdb->query( "INSERT INTO `{$this->table}` (read_at, bot, kind, object_id, status) VALUES {$values}" ); // phpcs:ignore WordPress.DB
+		$this->assertSame( 1499, (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$this->table}`" ), 'The seed must hold 1,499 rows.' ); // phpcs:ignore WordPress.DB
 		Reads::record( 'llms', 0, 200, self::GPT );
+		// The 1,500th row is the 500th multiple, so the trim runs and keeps the newest 1,000 (ids 501 to 1500).
 		$ids = array_map( 'intval', wp_list_pluck( $this->rows(), 'id' ) );
 		$this->assertCount( 1000, $ids );
 		$this->assertSame( 501, $ids[0] );
@@ -114,9 +112,10 @@ class ReadsTest extends WP_UnitTestCase {
 	public function test_a_missing_table_is_silent() {
 		global $wpdb;
 		$wpdb->query( "DROP TABLE `{$this->table}`" ); // phpcs:ignore WordPress.DB
+		// A failed write must not print the DB error to the visitor's response; any output fails this test.
+		$this->expectOutputString( '' );
 		Reads::record( 'llms', 0, 200, self::GPT );
 		Reads::trim_old();
-		$this->assertTrue( true, 'No error raised.' );
 	}
 
 	private function add_read( string $bot, string $kind, int $post_id, ?string $when = null ): void {
