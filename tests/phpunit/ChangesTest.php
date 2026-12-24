@@ -50,6 +50,37 @@ class ChangesTest extends WP_UnitTestCase {
 		return $ours;
 	}
 
+	/**
+	 * Queries of ours made by an action, counted as SPEC §10 does.
+	 *
+	 * @param callable $action What to run.
+	 */
+	private function queries_of_ours( callable $action ): int {
+		global $wpdb;
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own switch.
+		}
+		$this->assertTrue( SAVEQUERIES, 'The query log is only filled when SAVEQUERIES is on.' );
+		$wpdb->queries = (array) $wpdb->queries;
+		$start         = count( $wpdb->queries );
+		$action();
+		$count = 0;
+		foreach ( array_slice( $wpdb->queries, $start ) as $entry ) {
+			$stack = (string) $entry[2];
+			if ( preg_match( '/url_to_postid|get_post\(|the_content/', $stack ) ) {
+				continue;
+			}
+			// The test's own frames are in the namespace too, so leave them out.
+			foreach ( explode( ', ', $stack ) as $frame ) {
+				if ( false !== strpos( $frame, 'Performant\\LlmsTxt\\' ) && false === strpos( $frame, 'Performant\\LlmsTxt\\Tests\\' ) ) {
+					++$count;
+					break;
+				}
+			}
+		}
+		return $count;
+	}
+
 	private function reset(): void {
 		Store::clear_stale();
 	}
@@ -58,12 +89,17 @@ class ChangesTest extends WP_UnitTestCase {
 		$id = self::factory()->post->create( array( 'post_status' => 'draft' ) );
 		$this->reset();
 		$crons = $this->our_events();
-		wp_update_post(
-			array(
-				'ID'          => $id,
-				'post_status' => 'publish',
-			)
+		$ours  = $this->queries_of_ours(
+			function () use ( $id ) {
+				wp_update_post(
+					array(
+						'ID'          => $id,
+						'post_status' => 'publish',
+					)
+				);
+			}
 		);
+		$this->assertLessThanOrEqual( 2, $ours );
 		$this->assertTrue( Store::is_stale() );
 		$this->assertSame( 0, $this->http );
 		$this->assertSame( $crons, $this->our_events() );
@@ -150,7 +186,12 @@ class ChangesTest extends WP_UnitTestCase {
 		update_option( 'perfllms_llms_on', 0 );
 		$id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
 		Settings::update( array( 'left_out' => array( $id ) ) );
-		wp_delete_post( $id, true );
+		$ours = $this->queries_of_ours(
+			function () use ( $id ) {
+				wp_delete_post( $id, true );
+			}
+		);
+		$this->assertLessThanOrEqual( 4, $ours );
 		$this->assertSame( array(), Settings::value( 'left_out' ) );
 	}
 }

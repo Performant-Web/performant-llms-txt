@@ -8,6 +8,7 @@
 namespace Performant\LlmsTxt\Tests;
 
 use Performant\LlmsTxt\Core\JobRunner;
+use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\Jobs;
 use Performant\LlmsTxt\LlmsTxt\Store;
@@ -90,12 +91,39 @@ class JobsRefreshTest extends WP_UnitTestCase {
 		remove_filter( 'query', $count );
 	}
 
+	private function job_events(): int {
+		$n = 0;
+		foreach ( _get_cron_array() as $hooks ) {
+			$n += count( $hooks[ JobRunner::HOOK ] ?? array() );
+		}
+		return $n;
+	}
+
 	public function test_running_build_gets_no_second() {
+		// A batch reads up to 200 posts, a section stops at 100: three types, so one batch ends mid-build.
+		register_post_type( 'perfllms_third', array( 'public' => true ) );
+		Settings::update( array( 'types' => array( 'post', 'page', 'perfllms_third' ) ) );
+		foreach ( array( 'post', 'page', 'perfllms_third' ) as $type ) {
+			self::factory()->post->create_many(
+				100,
+				array(
+					'post_status' => 'publish',
+					'post_type'   => $type,
+				)
+			);
+		}
 		Jobs::start_build();
+		JobRunner::run( 'build' );
+		$this->assertTrue( Jobs::build_status()['running'] );
+		$progress = Jobs::build_status()['progress'];
+		$this->assertNotEmpty( array_filter( $progress ), 'The batch must have read posts.' );
+		$events = $this->job_events();
 		Store::flag_stale();
 		Jobs::refresh();
 		$this->assertTrue( Store::is_stale() );
 		$this->assertTrue( Jobs::build_status()['running'] );
+		$this->assertSame( $progress, Jobs::build_status()['progress'] );
+		$this->assertSame( $events, $this->job_events() );
 	}
 
 	public function test_failed_and_cancelled_builds_are_retried() {
