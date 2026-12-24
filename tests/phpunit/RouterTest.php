@@ -31,8 +31,7 @@ class RouterTest extends WP_UnitTestCase {
 	}
 
 	public function test_serves_the_stored_body() {
-		$GLOBALS['wpdb']->queries = array();
-		$answer                   = Router::answer_for( 'GET', '/llms.txt', array() );
+		$answer = Router::answer_for( 'GET', '/llms.txt', array() );
 		$this->assertSame( 200, $answer['status'] );
 		$this->assertSame( "# Site\n\n- [A](https://example.test/a)\n", $answer['body'] );
 		$this->assertSame( 'text/plain; charset=utf-8', $answer['headers']['Content-Type'] );
@@ -69,14 +68,36 @@ class RouterTest extends WP_UnitTestCase {
 		$this->assertNull( Router::answer_for( 'GET', '/llms.txt', array() ) );
 	}
 
-	public function test_requests_that_are_not_ours_make_no_query() {
+	/**
+	 * Activation leaves the copies option in place; without it the first read is a miss and costs a query.
+	 */
+	private function warm_options(): void {
+		update_option( 'perfllms_md_on', 0 );
 		wp_load_alloptions();
+	}
+
+	public function test_a_near_miss_path_makes_no_query() {
+		$this->warm_options();
 		$before = $GLOBALS['wpdb']->num_queries;
-		Router::answer_for( 'GET', '/llms.tx', array() );
-		Router::answer_for( 'GET', '/LLMS.txt', array() );
+		$answer = Router::answer_for( 'GET', '/llms.tx', array() );
+		$this->assertNull( $answer );
+		$this->assertSame( $before, $GLOBALS['wpdb']->num_queries );
+	}
+
+	public function test_a_case_different_path_makes_no_query() {
+		$this->warm_options();
+		$before = $GLOBALS['wpdb']->num_queries;
+		$answer = Router::answer_for( 'GET', '/LLMS.txt', array() );
+		$this->assertNull( $answer );
+		$this->assertSame( $before, $GLOBALS['wpdb']->num_queries );
+	}
+
+	public function test_the_switch_off_makes_no_query() {
 		update_option( 'perfllms_llms_on', 0 );
+		$this->warm_options();
 		$before = $GLOBALS['wpdb']->num_queries;
-		Router::answer_for( 'GET', '/llms.txt', array() );
+		$answer = Router::answer_for( 'GET', '/llms.txt', array() );
+		$this->assertNull( $answer );
 		$this->assertSame( $before, $GLOBALS['wpdb']->num_queries );
 	}
 
