@@ -34,7 +34,7 @@ final class Plugin {
 		Router::init();
 		Robots\Rules::register();
 		add_action( 'rest_api_init', array( Rest::class, 'register' ) );
-		add_filter( 'debug_information', array( Status::class, 'debug_information' ) );
+		add_filter( 'debug_information', array( Status\Fields::class, 'debug_information' ) );
 		if ( is_admin() ) {
 			Admin\Screen::register();
 		}
