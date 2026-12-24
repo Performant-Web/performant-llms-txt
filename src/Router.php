@@ -44,11 +44,21 @@ final class Router {
 			return;
 		}
 		Responder::send( $answer );
-		if ( 'GET' === $method && in_array( $answer['status'], array( 200, 304 ), true ) ) {
+		if ( self::should_record( $method, $answer['status'] ) ) {
 			$agent = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
 			Reads::record( $answer['headers']['X-Performant-Llms'] ?? '', $answer['object_id'], $answer['status'], $agent );
 		}
 		exit;
+	}
+
+	/**
+	 * Whether a served answer counts as a read: a GET that got the body or a 304. A HEAD renders nothing, so it is not a read.
+	 *
+	 * @param string $method The request method.
+	 * @param int    $status The status of the answer.
+	 */
+	public static function should_record( string $method, int $status ): bool {
+		return 'GET' === $method && in_array( $status, array( 200, 304 ), true );
 	}
 
 	/**
