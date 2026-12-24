@@ -51,6 +51,7 @@ final class LiveCheck {
 			'time'   => (int) ( $one['time'] ?? 0 ),
 		);
 	}
+
 	/**
 	 * Check every feature that is on and return the states. llms.txt and the copy each make at most one request.
 	 *
