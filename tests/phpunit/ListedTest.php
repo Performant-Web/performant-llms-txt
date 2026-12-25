@@ -23,6 +23,13 @@ class ListedTest extends WP_UnitTestCase {
 	 */
 	private $http = 0;
 
+	/**
+	 * AIOSEO table queries counted.
+	 *
+	 * @var int
+	 */
+	private $aioseo_queries = 0;
+
 	public function set_up() {
 		parent::set_up();
 		delete_option( 'perfllms_settings' );
@@ -252,5 +259,103 @@ class ListedTest extends WP_UnitTestCase {
 		} finally {
 			remove_filter( 'query', $break );
 		}
+	}
+
+	private function aioseo_table(): void {
+		global $wpdb;
+		$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}aioseo_posts`" ); // phpcs:ignore WordPress.DB
+		$wpdb->query( "CREATE TABLE `{$wpdb->prefix}aioseo_posts` ( post_id bigint unsigned NOT NULL, robots_default tinyint(1) NOT NULL DEFAULT 1, robots_noindex tinyint(1) NOT NULL DEFAULT 0, description text NULL )" ); // phpcs:ignore WordPress.DB
+	}
+
+	private function noindex_row( int $id ): array {
+		return array(
+			'post_id'        => $id,
+			'robots_default' => 0,
+			'robots_noindex' => 1,
+		);
+	}
+
+	private function assert_not_listed( int $id ): void {
+		$post = get_post( $id );
+		$this->assertSame( 'noindex', Listed::reason( $post ) );
+		$this->assertFalse( Listed::is_listed( $post ) );
+		$this->assertNotContains( $id, wp_list_pluck( Listed::batch( 'post', 1 )['posts'], 'ID' ) );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_seopress_noindex_post_and_type() {
+		define( 'SEOPRESS_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$id = $this->make();
+		update_post_meta( $id, '_seopress_robots_index', 'yes' );
+		$this->assert_not_listed( $id );
+		delete_post_meta( $id, '_seopress_robots_index' );
+		update_option( 'seopress_titles_option_name', array( 'seopress_titles_single_titles' => array( 'post' => array( 'noindex' => '1' ) ) ) );
+		$this->assert_not_listed( $id );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_aioseo_noindex_post_and_type() {
+		define( 'AIOSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		global $wpdb;
+		$this->aioseo_table();
+		$id = $this->make();
+		$wpdb->insert( $wpdb->prefix . 'aioseo_posts', $this->noindex_row( $id ) ); // phpcs:ignore WordPress.DB
+		$this->assert_not_listed( $id );
+		$wpdb->delete( $wpdb->prefix . 'aioseo_posts', array( 'post_id' => $id ) ); // phpcs:ignore WordPress.DB
+		update_option( 'aioseo_options_dynamic', '{"searchAppearance":{"postTypes":{"post":{"advanced":{"robotsMeta":{"default":false,"noindex":true}}}}}}' );
+		$this->assert_not_listed( $id );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_batch_of_200_with_only_aioseo_adds_at_most_one_query() {
+		define( 'AIOSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->aioseo_table();
+		for ( $i = 0; $i < 200; $i++ ) {
+			$this->make();
+		}
+		$this->aioseo_queries = 0;
+		add_filter( 'query', array( $this, 'count_aioseo_query' ) );
+		Listed::batch( 'post', 1 );
+		remove_filter( 'query', array( $this, 'count_aioseo_query' ) );
+		$this->assertSame( 1, $this->aioseo_queries );
+	}
+
+	/**
+	 * With no SEO plugin the AIOSEO table is not touched.
+	 */
+	public function test_batch_with_no_plugin_makes_no_aioseo_query() {
+		$this->make();
+		$this->aioseo_queries = 0;
+		add_filter( 'query', array( $this, 'count_aioseo_query' ) );
+		Listed::batch( 'post', 1 );
+		remove_filter( 'query', array( $this, 'count_aioseo_query' ) );
+		$this->assertSame( 0, $this->aioseo_queries );
+	}
+
+	/**
+	 * Counts queries on the AIOSEO table.
+	 *
+	 * @param string $sql The query.
+	 */
+	public function count_aioseo_query( $sql ) {
+		if ( false !== strpos( $sql, 'aioseo_posts' ) ) {
+			++$this->aioseo_queries;
+		}
+		return $sql;
 	}
 }

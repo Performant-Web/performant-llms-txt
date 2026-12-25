@@ -1,0 +1,115 @@
+<?php
+/**
+ * Tests for the SEOPress and AIOSEO reads (SPEC F9, §15.7).
+ *
+ * @package Performant\LlmsTxt
+ */
+
+namespace Performant\LlmsTxt\Tests\SeoPlugins;
+
+use Performant\LlmsTxt\SeoPlugins\Others;
+use WP_UnitTestCase;
+
+/**
+ * Covers SeoPlugins\Others.
+ */
+class OthersTest extends WP_UnitTestCase {
+
+	private function post( array $meta = array() ): \WP_Post {
+		$id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		foreach ( $meta as $key => $value ) {
+			update_post_meta( $id, $key, $value );
+		}
+		return get_post( $id );
+	}
+
+	private function table(): string {
+		global $wpdb;
+		$table = $wpdb->prefix . 'aioseo_posts';
+		$wpdb->query( "DROP TABLE IF EXISTS `{$table}`" ); // phpcs:ignore WordPress.DB
+		$wpdb->query( "CREATE TABLE `{$table}` ( post_id bigint unsigned NOT NULL, robots_default tinyint(1) NOT NULL DEFAULT 1, robots_noindex tinyint(1) NOT NULL DEFAULT 0, description text NULL )" ); // phpcs:ignore WordPress.DB
+		return $table;
+	}
+
+	private function row( \WP_Post $post, array $values ): void {
+		global $wpdb;
+		$wpdb->insert( $wpdb->prefix . 'aioseo_posts', array( 'post_id' => $post->ID ) + $values ); // phpcs:ignore WordPress.DB
+	}
+
+	public function test_nothing_active() {
+		$post = $this->post( array( '_seopress_robots_index' => 'yes' ) );
+		$this->assertFalse( Others::noindex( $post ) );
+		$this->assertSame( '', Others::description( $post ) );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_seopress() {
+		define( 'SEOPRESS_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->assertFalse( Others::noindex( $this->post() ) );
+		$this->assertTrue( Others::noindex( $this->post( array( '_seopress_robots_index' => 'yes' ) ) ) );
+		update_option( 'seopress_titles_option_name', array( 'seopress_titles_single_titles' => array( 'post' => array( 'noindex' => '1' ) ) ) );
+		$this->assertTrue( Others::noindex( $this->post() ) );
+		$this->assertTrue( Others::understood( 'seopress' ) );
+		$this->assertSame( 'Plain words.', Others::description( $this->post( array( '_seopress_titles_desc' => 'Plain words.' ) ) ) );
+		$this->assertSame( '', Others::description( $this->post( array( '_seopress_titles_desc' => '%%post_title%%' ) ) ) );
+		update_option( 'seopress_titles_option_name', 'broken' );
+		$this->assertFalse( Others::understood( 'seopress' ) );
+		$this->assertFalse( Others::noindex( $this->post() ) );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_aioseo() {
+		define( 'AIOSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->table();
+		$noindex = $this->post();
+		$this->row(
+			$noindex,
+			array(
+				'robots_default' => 0,
+				'robots_noindex' => 1,
+			)
+		);
+		$this->assertTrue( Others::noindex( $noindex ) );
+		$plain = $this->post();
+		$this->row( $plain, array( 'description' => 'Plain words.' ) );
+		$this->assertFalse( Others::noindex( $plain ) );
+		$this->assertSame( 'Plain words.', Others::description( $plain ) );
+		$tagged = $this->post();
+		$this->row( $tagged, array( 'description' => '#post_title' ) );
+		$this->assertSame( '', Others::description( $tagged ) );
+
+		$type = '{"searchAppearance":{"postTypes":{"post":{"advanced":{"robotsMeta":{"default":false,"noindex":true}}}}}}';
+		update_option( 'aioseo_options_dynamic', $type );
+		$this->assertTrue( Others::understood( 'aioseo' ) );
+		$this->assertTrue( Others::noindex( $this->post() ) );
+		update_option( 'aioseo_options_dynamic', '{not json' );
+		$this->assertFalse( Others::understood( 'aioseo' ) );
+		$this->assertFalse( Others::noindex( $this->post() ) );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_aioseo_table_missing() {
+		define( 'AIOSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		global $wpdb;
+		$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}aioseo_posts`" ); // phpcs:ignore WordPress.DB
+		$post = $this->post();
+		Others::prime( array( $post->ID ) );
+		$this->assertFalse( Others::noindex( $post ) );
+		$this->assertSame( '', Others::description( $post ) );
+	}
+}
