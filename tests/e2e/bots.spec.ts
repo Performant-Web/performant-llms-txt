@@ -60,3 +60,13 @@ test.describe( 'AI bots tab', () => {
 		}
 	} );
 } );
+
+test.describe( 'AI bots tab on a phone', () => {
+	test( 'does not scroll the page sideways at 390 px', async ( { admin, page } ) => {
+		await page.setViewportSize( { width: 390, height: 800 } );
+		await admin.visitAdminPage( BOTS );
+		await expect( page.locator( '#perfllms-bots-training' ) ).toBeVisible();
+		const fits = await page.evaluate( () => document.documentElement.scrollWidth <= window.innerWidth );
+		expect( fits ).toBe( true );
+	} );
+} );
