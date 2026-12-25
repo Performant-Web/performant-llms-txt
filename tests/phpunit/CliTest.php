@@ -90,6 +90,33 @@ class CliTest extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * Runs apart, so the constant stays local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_explain_hidden_product() {
+		define( 'WC_VERSION', '9' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		register_post_type( 'product', array( 'public' => true ) );
+		register_taxonomy( 'product_visibility', 'product' );
+		\Performant\LlmsTxt\Core\Settings::update( array( 'types' => array( 'product' ) ) );
+		$id = self::factory()->post->create(
+			array(
+				'post_type'   => 'product',
+				'post_status' => 'publish',
+			)
+		);
+		wp_set_object_terms( $id, array( 'exclude-from-catalog', 'exclude-from-search' ), 'product_visibility' );
+		$this->assertSame(
+			array(
+				'reason' => 'catalog',
+				'exit'   => 1,
+			),
+			Cli::explain_result( (string) $id )
+		);
+	}
+
 	public function test_parse_days_and_format() {
 		$this->assertSame( 7, Cli::parse_days( '7' ) );
 		$this->assertSame( 30, Cli::parse_days( '30' ) );
