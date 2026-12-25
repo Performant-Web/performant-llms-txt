@@ -35,6 +35,7 @@ $perfllms_when = static function ( ?int $time ): string {
 	<p><?php esc_html_e( 'No listed AI bot has read llms.txt or a copy in this period.', 'performant-llms-txt' ); ?></p>
 <?php else : ?>
 	<h2><?php esc_html_e( 'By bot', 'performant-llms-txt' ); ?></h2>
+	<div style="overflow-x:auto;max-width:100%">
 	<table class="widefat striped" id="perfllms-reads-by-bot">
 		<thead>
 			<tr>
@@ -59,11 +60,13 @@ $perfllms_when = static function ( ?int $time ): string {
 		<?php endforeach; ?>
 		</tbody>
 	</table>
+	</div>
 
 	<h2><?php esc_html_e( 'Most-read copies', 'performant-llms-txt' ); ?></h2>
 	<?php if ( ! $view['copies'] ) : ?>
 		<p><?php esc_html_e( 'No copy was read in this period.', 'performant-llms-txt' ); ?></p>
 	<?php else : ?>
+		<div style="overflow-x:auto;max-width:100%">
 		<table class="widefat striped" id="perfllms-reads-copies">
 			<thead>
 				<tr>
@@ -90,6 +93,7 @@ $perfllms_when = static function ( ?int $time ): string {
 			<?php endforeach; ?>
 			</tbody>
 		</table>
+		</div>
 	<?php endif; ?>
 <?php endif; ?>
 

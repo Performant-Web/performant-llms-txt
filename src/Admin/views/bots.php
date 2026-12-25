@@ -66,6 +66,7 @@ if ( 'off' !== $perfllms_robots['state'] ) :
 		<button type="button" class="button" data-perfllms-group="<?php echo esc_attr( $perfllms_group ); ?>" data-perfllms-tick="1"><?php esc_html_e( 'Tick all', 'performant-llms-txt' ); ?></button>
 		<button type="button" class="button" data-perfllms-group="<?php echo esc_attr( $perfllms_group ); ?>" data-perfllms-tick="0"><?php esc_html_e( 'Untick all', 'performant-llms-txt' ); ?></button>
 	</p>
+	<div style="overflow-x:auto;max-width:100%">
 	<table class="widefat striped" id="perfllms-bots-<?php echo esc_attr( $perfllms_group ); ?>">
 		<thead>
 			<tr>
@@ -97,6 +98,7 @@ if ( 'off' !== $perfllms_robots['state'] ) :
 		<?php endforeach; ?>
 		</tbody>
 	</table>
+	</div>
 <?php endforeach; ?>
 	<p>
 		<button type="button" class="button button-primary" data-perfllms-save-bots data-perfllms-ticked="<?php echo esc_attr( implode( ',', array_values( array_intersect( Bots::keys(), $perfllms_blocked ) ) ) ); ?>"><?php esc_html_e( 'Save changes', 'performant-llms-txt' ); ?></button>
