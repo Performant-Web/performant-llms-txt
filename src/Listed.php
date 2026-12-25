@@ -8,6 +8,7 @@
 namespace Performant\LlmsTxt;
 
 use Performant\LlmsTxt\Core\Settings;
+use Performant\LlmsTxt\SeoPlugins\Others;
 use RuntimeException;
 use WP_Error;
 use WP_Post;
@@ -176,6 +177,7 @@ final class Listed {
 		$rows   = array_slice( $rows, 0, self::BATCH_SIZE );
 		if ( $rows && 'none' !== SeoPlugins::detected() ) {
 			update_meta_cache( 'post', wp_list_pluck( $rows, 'ID' ) );
+			Others::prime( wp_list_pluck( $rows, 'ID' ) );
 		}
 		$posts = self::soft_filter( $rows );
 		return array(

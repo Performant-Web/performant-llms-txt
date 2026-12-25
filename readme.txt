@@ -13,6 +13,12 @@ Publish llms.txt and Markdown copies of your pages, choose which AI bots may cra
 
 Performant LLMs.txt is in development and not yet released.
 
+== Frequently Asked Questions ==
+
+= Which SEO plugins are respected? =
+
+A page that Yoast SEO, Rank Math, SEOPress or All in One SEO marks noindex (on the page or for its whole post type) is left out. Their own descriptions are used in llms.txt, in that order, unless they hold a variable such as %%title%% or #post_title.
+
 == Changelog ==
 
 = 0.1.0 =
@@ -26,6 +32,7 @@ Performant LLMs.txt is in development and not yet released.
 * New: `wp performant-llms` has status, build, check, explain, reads and cleanup --network, with exit codes for scripts.
 * New: the Reads tab shows which listed AI bots read llms.txt and the copies in the last 7 or 30 days.
 * New: pages that Yoast SEO or Rank Math mark noindex are left out, and their descriptions are used in llms.txt (a plain % sign in a description is kept).
+* New: noindex and descriptions are also read from SEOPress and All in One SEO, per page and per post type.
 * New: a switch on the llms.txt tab publishes the file after a fresh build; switching it off keeps the file and stops answering.
 * New: Check live files asks your site for its own llms.txt and shows whether it is live, with the cause and fix when it is not; it also runs once after you switch llms.txt on, and stops waiting after three failed status calls or five minutes of building, then shows the real state.
 * New: the Markdown copies tab switches the copies on and off, shows an example address and its live state, and checks once after you switch them on; while copies are on, llms.txt links to them.

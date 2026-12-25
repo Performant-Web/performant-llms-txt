@@ -7,6 +7,7 @@
 
 namespace Performant\LlmsTxt;
 
+use Performant\LlmsTxt\SeoPlugins\Others;
 use WP_Post;
 
 /**
@@ -15,18 +16,21 @@ use WP_Post;
 final class SeoPlugins {
 
 	/**
-	 * Which plugin is active: `yoast`, `rankmath`, `both` or `none`.
+	 * The active plugins' keys in order (`yoast`, `rankmath`, `seopress`, `aioseo`) joined by `, `, or `none`.
 	 */
 	public static function detected(): string {
-		$yoast = self::yoast();
-		$rank  = self::rankmath();
-		if ( $yoast && $rank ) {
-			return 'both';
+		$keys = array();
+		foreach ( array(
+			'yoast'    => self::yoast(),
+			'rankmath' => self::rankmath(),
+			'seopress' => Others::seopress(),
+			'aioseo'   => Others::aioseo(),
+		) as $key => $active ) {
+			if ( $active ) {
+				$keys[] = $key;
+			}
 		}
-		if ( $yoast ) {
-			return 'yoast';
-		}
-		return $rank ? 'rankmath' : 'none';
+		return $keys ? implode( ', ', $keys ) : 'none';
 	}
 
 	/**
@@ -35,11 +39,11 @@ final class SeoPlugins {
 	 * @param WP_Post $post The post.
 	 */
 	public static function noindex( WP_Post $post ): bool {
-		return ( self::yoast() && self::yoast_noindex( $post ) ) || ( self::rankmath() && self::rankmath_noindex( $post ) );
+		return ( self::yoast() && self::yoast_noindex( $post ) ) || ( self::rankmath() && self::rankmath_noindex( $post ) ) || Others::noindex( $post );
 	}
 
 	/**
-	 * The post's own stored description: Yoast's first, then Rank Math's.
+	 * The post's own stored description: Yoast's, Rank Math's, SEOPress's, then AIOSEO's.
 	 *
 	 * @param WP_Post $post The post.
 	 */
@@ -59,7 +63,7 @@ final class SeoPlugins {
 				return $value;
 			}
 		}
-		return '';
+		return Others::description( $post );
 	}
 
 	/**

@@ -173,7 +173,7 @@ class SeoPluginsTest extends WP_UnitTestCase {
 	public function test_both() {
 		define( 'WPSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
 		define( 'RANK_MATH_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
-		$this->assertSame( 'both', SeoPlugins::detected() );
+		$this->assertSame( 'yoast, rankmath', SeoPlugins::detected() );
 		$this->assertTrue( SeoPlugins::noindex( $this->post( array( 'rank_math_robots' => array( 'noindex' ) ) ) ) );
 		$this->assertTrue( SeoPlugins::noindex( $this->post( array( '_yoast_wpseo_meta-robots-noindex' => '1' ) ) ) );
 		$post = $this->post(
@@ -209,5 +209,48 @@ class SeoPluginsTest extends WP_UnitTestCase {
 		$this->assertCount( 2, Listed::batch( 'post', 1 )['posts'] );
 
 		$this->assertLessThanOrEqual( 1, $this->postmeta_queries_in_batch() );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_seopress_with_yoast_prefers_yoast() {
+		define( 'WPSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		define( 'SEOPRESS_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->assertSame( 'yoast, seopress', SeoPlugins::detected() );
+		$post = $this->post(
+			array(
+				'_yoast_wpseo_metadesc' => 'Yoast.',
+				'_seopress_titles_desc' => 'SEOPress.',
+			)
+		);
+		$this->assertSame( 'Yoast.', SeoPlugins::description( $post ) );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_only_seopress() {
+		define( 'SEOPRESS_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->assertSame( 'seopress', SeoPlugins::detected() );
+		$this->assertSame( 'SEOPress.', SeoPlugins::description( $this->post( array( '_seopress_titles_desc' => 'SEOPress.' ) ) ) );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_yoast_and_aioseo() {
+		define( 'WPSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		define( 'AIOSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->assertSame( 'yoast, aioseo', SeoPlugins::detected() );
 	}
 }

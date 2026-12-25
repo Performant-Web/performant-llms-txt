@@ -383,4 +383,17 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertSame( 'Performant LLMs.txt', $info['performant-llms-txt']['label'] );
 		$this->assertNotEmpty( $info['performant-llms-txt']['fields'] );
 	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_seo_plugin_field_says_when_a_value_is_not_understood() {
+		define( 'SEOPRESS_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		update_option( 'seopress_titles_option_name', 'broken' );
+		$fields = \Performant\LlmsTxt\Status\Fields::diagnostics();
+		$this->assertSame( 'seopress (detected, value not understood)', $fields['SEO plugin'] );
+	}
 }

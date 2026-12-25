@@ -15,6 +15,7 @@ use Performant\LlmsTxt\Lifecycle;
 use Performant\LlmsTxt\LiveCheck;
 use Performant\LlmsTxt\LlmsTxt\Store;
 use Performant\LlmsTxt\SeoPlugins;
+use Performant\LlmsTxt\SeoPlugins\Others;
 use Performant\LlmsTxt\Status;
 
 /**
@@ -63,7 +64,7 @@ final class Fields {
 			'Ticked bots'               => $blocked ? implode( ', ', $blocked ) : 'none',
 			'Read rows'                 => self::read_rows(),
 			'Permalinks Plain'          => Diagnostics::yes_no( '' === (string) get_option( 'permalink_structure' ) ),
-			'SEO plugin'                => SeoPlugins::detected(),
+			'SEO plugin'                => self::seo_plugins(),
 			'llms.txt in site folder'   => Diagnostics::yes_no( null !== LiveCheck::file_in_way( 'llms.txt' ) ),
 			'robots.txt in site folder' => Diagnostics::yes_no( null !== LiveCheck::file_in_way( 'robots.txt' ) ),
 			'Keep data'                 => self::on_off( (bool) $settings['keep_data'] ),
@@ -129,5 +130,18 @@ final class Fields {
 	 */
 	private static function on_off( bool $value ): string {
 		return $value ? 'on' : 'off';
+	}
+
+	/**
+	 * The detected SEO plugins; SEOPress or AIOSEO with an option we cannot read says so.
+	 */
+	private static function seo_plugins(): string {
+		$detected = SeoPlugins::detected();
+		foreach ( array( 'seopress', 'aioseo' ) as $key ) {
+			if ( false !== strpos( $detected, $key ) && ! Others::understood( $key ) ) {
+				$detected = str_replace( $key, $key . ' (detected, value not understood)', $detected );
+			}
+		}
+		return $detected;
 	}
 }
