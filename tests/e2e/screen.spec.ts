@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { forgetOurOptions, runJobQueue, wpCli } from './utils/debug-log';
+import { forgetOurOptions, runDueCron, runJobQueue, wpCli } from './utils/debug-log';
 import { lab } from './utils/lab';
 import { setPluginStatus } from './utils/main-flow';
 
@@ -8,10 +8,13 @@ import { setPluginStatus } from './utils/main-flow';
 const SCREEN = 'options-general.php?page=performant-llms-txt';
 
 // Runs the queued build, then reports whether `done` holds. Polled, so a build queued a moment later still runs.
+// The lab blocks WP-Cron's loopback spawn, so a build dispatched on WP-Cron runs only through runDueCron().
+// No reload here: after the publish switch the screen itself waits for the build, checks once, then reloads.
 async function untilBuilt( done: () => Promise< boolean > ): Promise< void > {
 	await expect
 		.poll( async () => {
 			runJobQueue();
+			runDueCron();
 			return done();
 		}, { timeout: 60_000, intervals: [ 2_000 ] } )
 		.toBe( true );
@@ -161,7 +164,7 @@ test.describe( 'Screen', () => {
 			return seen.includes( 'llms.txt is live with' );
 		} ).catch( ( e ) => {
 			const jobs = wpCli( 'action-scheduler list --group=performant-llms-txt --fields=hook,status,claim_id --format=csv' ).trim();
-			throw new Error( `Last notice: "${ seen.trim() }" / on=${ wpCli( 'option get perfllms_llms_on' ).trim() } / jobs: ${ jobs } / ${ e.message }` );
+			throw new Error( `Last notice: "${ seen.trim() }" / on=${ wpCli( 'option get perfllms_llms_on' ).trim() } / jobs: ${ jobs } / ${ e.message }`, { cause: e } );
 		} );
 		await expect( page.locator( '[data-perfllms-notice]' ).first() ).toHaveAttribute( 'data-perfllms-notice', 'green' );
 
