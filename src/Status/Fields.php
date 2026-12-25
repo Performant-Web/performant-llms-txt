@@ -10,6 +10,7 @@ namespace Performant\LlmsTxt\Status;
 use Performant\LlmsTxt\Core\Diagnostics;
 use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Core\State;
+use Performant\LlmsTxt\Integrations;
 use Performant\LlmsTxt\Jobs;
 use Performant\LlmsTxt\Lifecycle;
 use Performant\LlmsTxt\LiveCheck;
@@ -65,6 +66,7 @@ final class Fields {
 			'Read rows'                 => self::read_rows(),
 			'Permalinks Plain'          => Diagnostics::yes_no( '' === (string) get_option( 'permalink_structure' ) ),
 			'SEO plugin'                => self::seo_plugins(),
+			'Integrations'              => self::integrations(),
 			'llms.txt in site folder'   => Diagnostics::yes_no( null !== LiveCheck::file_in_way( 'llms.txt' ) ),
 			'robots.txt in site folder' => Diagnostics::yes_no( null !== LiveCheck::file_in_way( 'robots.txt' ) ),
 			'Keep data'                 => self::on_off( (bool) $settings['keep_data'] ),
@@ -143,5 +145,16 @@ final class Fields {
 			}
 		}
 		return $detected;
+	}
+
+	/**
+	 * The detected shop and course plugins; one whose values we cannot read says so.
+	 */
+	private static function integrations(): string {
+		$found = array();
+		foreach ( Integrations::detected() as $key ) {
+			$found[] = Integrations::understood( $key ) ? $key : $key . ' (detected, value not understood)';
+		}
+		return $found ? implode( ', ', $found ) : 'none';
 	}
 }

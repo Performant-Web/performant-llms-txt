@@ -358,4 +358,32 @@ class ListedTest extends WP_UnitTestCase {
 		}
 		return $sql;
 	}
+
+	/**
+	 * Both plugins simulated: a batch of 200 products adds one term query and no meta query of ours.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_batch_of_200_products_adds_one_query() {
+		define( 'WC_VERSION', '9' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		define( 'LLMS_PLUGIN_FILE', __FILE__ ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		register_post_type( 'product', array( 'public' => true ) );
+		register_taxonomy( 'product_visibility', 'product' );
+		\Performant\LlmsTxt\Core\Settings::update( array( 'types' => array( 'product', 'post' ) ) );
+		self::factory()->post->create_many(
+			200,
+			array(
+				'post_type'   => 'product',
+				'post_status' => 'publish',
+			)
+		);
+		$before = get_num_queries();
+		Listed::batch( 'product', 1 );
+		// The batch query, the term cache, and nothing per post.
+		$this->assertLessThanOrEqual( 3, get_num_queries() - $before );
+		$before = get_num_queries();
+		Listed::batch( 'post', 1 );
+		$this->assertLessThanOrEqual( 1, get_num_queries() - $before );
+	}
 }

@@ -69,6 +69,8 @@ final class Listed {
 			'password'   => __( 'Password protected', 'performant-llms-txt' ),
 			'left_out'   => __( 'Left out by you', 'performant-llms-txt' ),
 			'noindex'    => __( 'Set to noindex in your SEO plugin', 'performant-llms-txt' ),
+			'catalog'    => __( 'Hidden in your shop\'s catalog', 'performant-llms-txt' ),
+			'restricted' => __( 'Restricted by LifterLMS', 'performant-llms-txt' ),
 			'filter'     => __( 'Left out by a filter', 'performant-llms-txt' ),
 			'listed'     => __( 'Listed', 'performant-llms-txt' ),
 		);
@@ -179,6 +181,9 @@ final class Listed {
 			update_meta_cache( 'post', wp_list_pluck( $rows, 'ID' ) );
 			Others::prime( wp_list_pluck( $rows, 'ID' ) );
 		}
+		if ( $rows ) {
+			Integrations::prime( $type, wp_list_pluck( $rows, 'ID' ) );
+		}
 		$posts = self::soft_filter( $rows );
 		return array(
 			'posts' => $posts,
@@ -245,13 +250,19 @@ final class Listed {
 	}
 
 	/**
-	 * The failing reason among the last two lines, or an empty string.
+	 * The failing reason among lines 7 to 10, or an empty string.
 	 *
 	 * @param WP_Post $post The post.
 	 */
 	private static function soft_reason( WP_Post $post ): string {
 		if ( SeoPlugins::noindex( $post ) ) {
 			return 'noindex';
+		}
+		if ( Integrations::catalog_hidden( $post ) ) {
+			return 'catalog';
+		}
+		if ( Integrations::restricted( $post ) ) {
+			return 'restricted';
 		}
 		return apply_filters( 'perfllms_is_listed', true, $post ) ? '' : 'filter'; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
 	}

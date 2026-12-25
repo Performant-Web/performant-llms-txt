@@ -104,6 +104,58 @@ function perfllms_lab_register_types(): void {
 }
 
 /**
+ * Simulates WooCommerce (SPEC §15.8) only while the option `perfllms_lab_woo` is set: the `product`
+ * type, the `product_visibility` taxonomy and WC_VERSION. Never by default.
+ */
+function perfllms_lab_woo_register(): void {
+	if ( ! get_option( 'perfllms_lab_woo' ) ) {
+		return;
+	}
+	if ( ! defined( 'WC_VERSION' ) ) {
+		define( 'WC_VERSION', '9.0.0' );
+	}
+	register_post_type(
+		'product',
+		array(
+			'label'  => 'Products',
+			'public' => true,
+		)
+	);
+	register_taxonomy( 'product_visibility', 'product', array( 'public' => false ) );
+}
+
+/**
+ * `wp perfllms-lab woo on|off`: the switch, and two products when on (one hidden). Prints slug => ID as JSON.
+ *
+ * @param bool $on Whether to simulate WooCommerce.
+ */
+function perfllms_lab_woo( bool $on ): void {
+	if ( ! $on ) {
+		delete_option( 'perfllms_lab_woo' );
+		foreach ( get_posts( array( 'post_type' => 'product', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids' ) ) as $id ) { // phpcs:ignore
+			wp_delete_post( (int) $id, true );
+		}
+		return;
+	}
+	update_option( 'perfllms_lab_woo', '1', false );
+	perfllms_lab_woo_register();
+	$ids = array();
+	foreach ( array( 'lab-product-hidden' => true, 'lab-product-shown' => false ) as $slug => $hidden ) { // phpcs:ignore
+		$ids[ $slug ] = (int) wp_insert_post(
+			array(
+				'post_type'    => 'product',
+				'post_status'  => 'publish',
+				'post_title'   => $slug,
+				'post_name'    => $slug,
+				'post_content' => 'A lab product.',
+			)
+		);
+		wp_set_object_terms( $ids[ $slug ], $hidden ? array( 'exclude-from-catalog', 'exclude-from-search' ) : array(), 'product_visibility' );
+	}
+	WP_CLI::line( (string) wp_json_encode( $ids ) );
+}
+
+/**
  * Creates the lab's posts, found again by slug, and returns slug => post ID.
  *
  * @return array<string,int>
@@ -475,12 +527,14 @@ function perfllms_lab_file( string $name, bool $on ): void {
 add_filter( 'pre_http_request', 'perfllms_lab_http', 10, 3 );
 add_filter( 'perfllms_site_folder', 'perfllms_lab_site_folder' );
 add_action( 'init', 'perfllms_lab_register_types' );
+add_action( 'init', 'perfllms_lab_woo_register', 5 );
 add_filter( 'the_content', 'perfllms_lab_members_only' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
 add_filter( 'query', 'perfllms_lab_break_build_query' );
 add_filter( 'perfllms_is_listed', 'perfllms_lab_filter_listed', 10, 2 ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	WP_CLI::add_command( 'perfllms-lab seed', 'perfllms_lab_cli_seed' );
+	WP_CLI::add_command( 'perfllms-lab woo', static fn( array $a ) => perfllms_lab_woo( 'on' === ( $a[0] ?? '' ) ) );
 	WP_CLI::add_command( 'perfllms-lab reads', 'perfllms_lab_cli_reads' );
 	WP_CLI::add_command( 'perfllms-lab reset', 'perfllms_lab_cli_reset' );
 	WP_CLI::add_command( 'perfllms-lab fail-build', 'perfllms_lab_cli_fail_build' );

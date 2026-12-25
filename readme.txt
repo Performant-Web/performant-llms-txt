@@ -19,6 +19,10 @@ Performant LLMs.txt is in development and not yet released.
 
 A page that Yoast SEO, Rank Math, SEOPress or All in One SEO marks noindex (on the page or for its whole post type) is left out. Their own descriptions are used in llms.txt, in that order, unless they hold a variable such as %%title%% or #post_title.
 
+= Does it respect WooCommerce and LifterLMS? =
+
+A WooCommerce product whose catalog visibility is "Hidden" (hidden from the shop and from search) is left out, and so is its Markdown copy. A LifterLMS lesson that is not marked free is left out, because a visitor who is not enrolled cannot open it; courses stay listed. LifterLMS memberships on other kinds of page are not read: leave such pages out with the left-out list or the `perfllms_is_listed` filter.
+
 == Changelog ==
 
 = 0.1.0 =
@@ -33,6 +37,7 @@ A page that Yoast SEO, Rank Math, SEOPress or All in One SEO marks noindex (on t
 * New: the Reads tab shows which listed AI bots read llms.txt and the copies in the last 7 or 30 days.
 * New: pages that Yoast SEO or Rank Math mark noindex are left out, and their descriptions are used in llms.txt (a plain % sign in a description is kept).
 * New: noindex and descriptions are also read from SEOPress and All in One SEO, per page and per post type.
+* New: WooCommerce products hidden from the catalog and LifterLMS lessons that are not free are left out of llms.txt and the copies (reasons `catalog` and `restricted` in `wp performant-llms explain`).
 * New: a switch on the llms.txt tab publishes the file after a fresh build; switching it off keeps the file and stops answering.
 * New: Check live files asks your site for its own llms.txt and shows whether it is live, with the cause and fix when it is not; it also runs once after you switch llms.txt on, and stops waiting after three failed status calls or five minutes of building, then shows the real state.
 * New: the Markdown copies tab switches the copies on and off, shows an example address and its live state, and checks once after you switch them on; while copies are on, llms.txt links to them.
