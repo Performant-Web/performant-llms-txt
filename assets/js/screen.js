@@ -197,6 +197,14 @@
 			send( form, { page: f.page.value } );
 			return;
 		}
+		if ( form.dataset.perfllmsKind === 'entries' ) {
+			send( form, {
+				page: f.page.value,
+				title: f.title.value,
+				note: f.note.value,
+			} );
+			return;
+		}
 		send( form, {
 			summary: f.summary.value,
 			types: Array.from(

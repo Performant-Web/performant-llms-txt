@@ -8,6 +8,7 @@
 namespace Performant\LlmsTxt\LlmsTxt;
 
 use Performant\LlmsTxt\Core\Settings;
+use Performant\LlmsTxt\Entries;
 use Performant\LlmsTxt\Listed;
 use Performant\LlmsTxt\Router;
 use Performant\LlmsTxt\SeoPlugins;
@@ -221,6 +222,13 @@ final class Builder {
 		$note = self::line( SeoPlugins::description( $post ) );
 		if ( '' === $note ) {
 			$note = self::line( $post->post_excerpt );
+		}
+		$own = Entries::override( $post );
+		if ( '' !== $own['title'] ) {
+			$title = $own['title'];
+		}
+		if ( '' !== $own['note'] ) {
+			$note = $own['note'];
 		}
 		$entry = apply_filters( 'perfllms_entry', compact( 'title', 'url', 'note' ), $post ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
 		if ( ! is_array( $entry ) || empty( $entry['url'] ) ) {

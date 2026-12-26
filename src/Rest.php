@@ -65,6 +65,26 @@ final class Rest {
 		);
 		Base::route( 'left-out/(?P<id>\d+)', 'DELETE', array( self::class, 'put_back' ) );
 		Base::route(
+			'entries',
+			'POST',
+			array( self::class, 'save_entry' ),
+			array(
+				'page'  => array(
+					'type'     => 'string',
+					'required' => true,
+				),
+				'title' => array(
+					'type'    => 'string',
+					'default' => '',
+				),
+				'note'  => array(
+					'type'    => 'string',
+					'default' => '',
+				),
+			)
+		);
+		Base::route( 'entries/(?P<id>\d+)', 'DELETE', array( self::class, 'remove_entry' ) );
+		Base::route(
 			'bots',
 			'POST',
 			array( self::class, 'bots' ),
@@ -278,6 +298,34 @@ final class Rest {
 			return $result;
 		}
 		return self::answer( array( 'left_out' => $result['left_out'] ), true );
+	}
+
+	/**
+	 * POST /entries: an own title and note for a page (SPEC F10).
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function save_entry( WP_REST_Request $request ) {
+		$result = Entries::save( (string) $request['page'], (string) $request['title'], (string) $request['note'] );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return self::answer( array( 'entries' => count( $result ) ), true );
+	}
+
+	/**
+	 * DELETE /entries/<id>.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function remove_entry( WP_REST_Request $request ) {
+		$result = Entries::remove( (int) $request['id'] );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return self::answer( array( 'entries' => count( Entries::get() ) ), true );
 	}
 
 	/**

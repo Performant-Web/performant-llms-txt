@@ -8,6 +8,7 @@
 namespace Performant\LlmsTxt\Tests\LlmsTxt;
 
 use Performant\LlmsTxt\Core\Settings;
+use Performant\LlmsTxt\Entries;
 use Performant\LlmsTxt\LlmsTxt\Builder;
 use WP_UnitTestCase;
 
@@ -187,5 +188,50 @@ class BuilderTest extends WP_UnitTestCase {
 		$record = Builder::finish( Builder::step( $state, PHP_INT_MAX, INF )['state'] );
 		$this->assertFalse( $record['copies'] );
 		$this->assertStringNotContainsString( '.md)', $record['body'] );
+	}
+
+	public function test_own_title_and_note_replace_the_pages_own() {
+		$contact = $this->make( 'page', 'Contact', '2026-01-01 00:00:00', array( 'post_excerpt' => 'How to reach us' ) );
+		$about   = $this->make( 'page', 'About', '2026-01-02 00:00:00' );
+		Settings::update(
+			array(
+				'entries' => array(
+					$contact => array(
+						'title' => 'Get in touch',
+						'note'  => '',
+					),
+					$about   => array(
+						'title' => '',
+						'note'  => 'Who we are',
+					),
+				),
+			)
+		);
+		$body = Builder::build()['body'];
+		$this->assertStringContainsString( '- [Get in touch](' . get_permalink( $contact ) . '): How to reach us', $body );
+		$this->assertStringContainsString( '- [About](' . get_permalink( $about ) . '): Who we are', $body );
+	}
+
+	public function test_own_title_is_escaped_and_the_filter_wins() {
+		$id = $this->make( 'page', 'Rock', '2026-01-01 00:00:00' );
+		Settings::update(
+			array(
+				'entries' => array(
+					$id => array(
+						'title' => 'Rock [live]',
+						'note'  => '',
+					),
+				),
+			)
+		);
+		$this->assertStringContainsString( '[Rock \\[live\\]]', Builder::build()['body'] );
+		add_filter( 'perfllms_entry', static fn( $e ) => array( 'title' => 'Filtered' ) + $e );
+		$this->assertStringContainsString( '[Filtered]', Builder::build()['body'] );
+	}
+
+	public function test_an_override_title_empty_after_cleaning_keeps_the_pages_own() {
+		$id = $this->make( 'page', 'Plain', '2026-01-01 00:00:00' );
+		$this->assertNotWPError( Entries::save( (string) $id, '<b></b>', 'Note' ) );
+		$this->assertStringContainsString( '[Plain](', Builder::build()['body'] );
 	}
 }

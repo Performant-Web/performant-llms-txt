@@ -78,6 +78,7 @@ final class Changes {
 		if ( in_array( $post_id, $left_out, true ) ) {
 			Settings::update( array( 'left_out' => array_values( array_diff( $left_out, array( $post_id ) ) ) ) );
 		}
+		Entries::forget( $post_id );
 	}
 
 	/**
