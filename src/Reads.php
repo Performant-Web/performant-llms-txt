@@ -72,14 +72,14 @@ final class Reads {
 	 * Reads by listed bot (those with a `ua`) over the last 7 or 30 days, most reads first.
 	 *
 	 * @param int $days 7 or 30; anything else counts as 30.
-	 * @return array<int,array{bot:string,token:string,operator:string,group:string,llms_reads:int,copy_reads:int,last_read:int|null}>
+	 * @return array<int,array{bot:string,token:string,operator:string,group:string,llms_reads:int,copy_reads:int,last_read:int|null,full_reads:int}>
 	 */
 	public static function by_bot( int $days ): array {
 		global $wpdb;
 		$table = $wpdb->prefix . Lifecycle::TABLE;
 		$quiet = $wpdb->suppress_errors( true );
 		$found = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-			$wpdb->prepare( "SELECT bot, SUM(kind = 'llms') AS llms_reads, SUM(kind = 'md') AS copy_reads, MAX(read_at) AS last_read FROM `{$table}` WHERE read_at >= %s GROUP BY bot", self::since( $days ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->prepare( "SELECT bot, SUM(kind = 'llms') AS llms_reads, SUM(kind = 'md') AS copy_reads, SUM(kind = 'full') AS full_reads, MAX(read_at) AS last_read FROM `{$table}` WHERE read_at >= %s GROUP BY bot", self::since( $days ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			ARRAY_A
 		);
 		$wpdb->suppress_errors( $quiet );
@@ -102,6 +102,7 @@ final class Reads {
 				'llms_reads' => $row ? (int) $row['llms_reads'] : 0,
 				'copy_reads' => $row ? (int) $row['copy_reads'] : 0,
 				'last_read'  => $row && $row['last_read'] ? (int) strtotime( $row['last_read'] . ' UTC' ) : null,
+				'full_reads' => $row ? (int) $row['full_reads'] : 0,
 			);
 		}
 		// usort is stable since PHP 8.0, so ties keep the table's order; add the index for older PHP.
@@ -109,11 +110,20 @@ final class Reads {
 		usort(
 			$order,
 			static function ( $a, $b ) use ( $rows ) {
-				$by_reads = ( $rows[ $b ]['llms_reads'] + $rows[ $b ]['copy_reads'] ) <=> ( $rows[ $a ]['llms_reads'] + $rows[ $a ]['copy_reads'] );
+				$by_reads = self::total_reads( $rows[ $b ] ) <=> self::total_reads( $rows[ $a ] );
 				return 0 !== $by_reads ? $by_reads : $a <=> $b;
 			}
 		);
 		return array_map( static fn( $i ) => $rows[ $i ], $order );
+	}
+
+	/**
+	 * All reads of one bot row, the three kinds added: the sort key of by_bot() (SPEC F7, F12).
+	 *
+	 * @param array{llms_reads:int,copy_reads:int,full_reads:int} $row One row of by_bot().
+	 */
+	private static function total_reads( array $row ): int {
+		return $row['llms_reads'] + $row['copy_reads'] + $row['full_reads'];
 	}
 
 	/**

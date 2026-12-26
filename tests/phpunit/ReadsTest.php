@@ -163,6 +163,21 @@ class ReadsTest extends WP_UnitTestCase {
 		$this->assertSame( 2, $top[0]['bots'] );
 	}
 
+	public function test_by_bot_counts_full_reads_as_the_last_column() {
+		$this->add_read( 'gptbot', 'full', 0 );
+		$this->add_read( 'gptbot', 'full', 0 );
+		$this->add_read( 'claudebot', 'md', 0 );
+		$rows = Reads::by_bot( 30 );
+		$this->assertCount( 15, $rows );
+		$this->assertSame( 'gptbot', $rows[0]['bot'] );
+		$this->assertSame( 2, $rows[0]['full_reads'] );
+		$this->assertSame( 0, $rows[0]['llms_reads'] );
+		$this->assertSame( 'claudebot', $rows[1]['bot'] );
+		$this->assertSame( 1, $rows[1]['copy_reads'] );
+		$this->assertSame( 0, $rows[1]['full_reads'] );
+		$this->assertSame( array_fill( 0, 13, 0 ), array_column( array_slice( $rows, 2 ), 'full_reads' ) );
+	}
+
 	public function test_the_period_and_unknown_bots() {
 		$this->add_read( 'gptbot', 'llms', 0, gmdate( 'Y-m-d H:i:s', time() - 10 * DAY_IN_SECONDS ) );
 		$this->add_read( 'gone-bot', 'llms', 0 );
