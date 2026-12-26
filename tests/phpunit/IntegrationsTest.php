@@ -110,4 +110,22 @@ class IntegrationsTest extends WP_UnitTestCase {
 		$this->assertSame( 'listed', Listed::reason( $free ) );
 		$this->assertSame( array( 'lifterlms' ), Integrations::detected() );
 	}
+
+	/**
+	 * Runs apart, so the constant stays local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_lifterlms_not_understood_leaves_the_lesson_listed() {
+		define( 'LLMS_PLUGIN_FILE', __FILE__ ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		register_post_type( 'course', array( 'public' => true ) );
+		Settings::update( array( 'types' => array( 'course', 'post' ) ) );
+		// A lesson-shaped post: the type is not registered, so the flag is never read.
+		$post            = get_post( self::factory()->post->create( array( 'post_status' => 'publish' ) ) );
+		$post->post_type = 'lesson';
+		$this->assertFalse( Integrations::understood( 'lifterlms' ) );
+		$this->assertFalse( Integrations::restricted( $post ) );
+		$this->assertSame( 'listed', Listed::reason( get_post( $post->ID ) ) );
+	}
 }
