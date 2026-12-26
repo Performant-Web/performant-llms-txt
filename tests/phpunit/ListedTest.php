@@ -418,10 +418,13 @@ class ListedTest extends WP_UnitTestCase {
 		// The batch query and one term query for the whole batch, nothing per post.
 		$this->assertCount( 2, $this->perfllms_sql, implode( "\n", $this->perfllms_sql ) );
 		$this->assertCount( 0, $this->matching( '_llms_' ) );
+		// Real posts, so the post batch has rows for the meta and term assertions below to look at.
+		self::factory()->post->create_many( 5, array( 'post_status' => 'publish' ) );
 		$this->perfllms_sql = array();
 		add_filter( 'query', array( $this, 'record_sql' ) );
-		Listed::batch( 'post', 1 );
+		$posts = Listed::batch( 'post', 1 )['posts'];
 		remove_filter( 'query', array( $this, 'record_sql' ) );
+		$this->assertCount( 5, $posts );
 		// One batch query: no `_llms_` meta read and no `product_visibility` term read.
 		$this->assertCount( 1, $this->perfllms_sql, implode( "\n", $this->perfllms_sql ) );
 		$this->assertCount( 0, $this->matching( '_llms_' ) );
