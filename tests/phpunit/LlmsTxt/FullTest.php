@@ -10,7 +10,10 @@ namespace Performant\LlmsTxt\Tests\LlmsTxt;
 use Performant\LlmsTxt\LlmsTxt\Builder;
 use Performant\LlmsTxt\LlmsTxt\Full;
 use Performant\LlmsTxt\Markdown\Renderer;
+use Performant\LlmsTxt\Listed;
 use WP_UnitTestCase;
+
+require_once dirname( __DIR__, 3 ) . '/tests/e2e/fixtures/llms-lab.php';
 
 /**
  * Covers Full.
@@ -108,5 +111,43 @@ class FullTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 5000, strlen( $out['body'] ) );
 		$this->assertGreaterThan( 0, $out['pages'] );
 		$this->assertLessThan( 5, $out['pages'] );
+	}
+
+	public function test_a_left_out_page_is_not_in_it() {
+		$this->page( 'Open', '<p>Visible</p>' );
+		$out_id = $this->page( 'Hidden', '<p>Left out text</p>' );
+		Listed::leave_out( (string) $out_id );
+		$out = $this->build();
+		$this->assertStringContainsString( 'Visible', $out['body'] );
+		$this->assertStringNotContainsString( 'Left out text', $out['body'] );
+		$this->assertSame( 1, $out['pages'] );
+	}
+
+	/**
+	 * Runs apart, so the constant stays local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_a_noindex_page_is_not_in_it() {
+		define( 'WPSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->page( 'Open', '<p>Visible</p>' );
+		$no = $this->page( 'Noindexed', '<p>Noindex text</p>' );
+		update_post_meta( $no, '_yoast_wpseo_meta-robots-noindex', '1' );
+		$out = $this->build();
+		$this->assertStringContainsString( 'Visible', $out['body'] );
+		$this->assertStringNotContainsString( 'Noindex text', $out['body'] );
+		$this->assertSame( 1, $out['pages'] );
+	}
+
+	public function test_hidden_content_stays_hidden_in_an_administrators_build() {
+		$ids = perfllms_lab_seed();
+		add_filter( 'the_content', 'perfllms_lab_members_only' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$out = $this->build();
+		remove_filter( 'the_content', 'perfllms_lab_members_only' );
+		$this->assertNotEmpty( $ids['lab-members'] );
+		$this->assertStringContainsString( 'Members only', $out['body'] );
+		$this->assertStringNotContainsString( 'Lab members text', $out['body'] );
 	}
 }
