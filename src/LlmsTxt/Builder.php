@@ -11,6 +11,7 @@ use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Entries;
 use Performant\LlmsTxt\Listed;
 use Performant\LlmsTxt\Router;
+use Performant\LlmsTxt\Sections;
 use Performant\LlmsTxt\SeoPlugins;
 use WP_Post;
 
@@ -35,18 +36,21 @@ final class Builder {
 		if ( '' === $title ) {
 			$title = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 		}
+		$cap   = max( 1, (int) apply_filters( 'perfllms_max_links', 2000 ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$extra = Sections::blocks( $cap );
 		return array(
 			'title'       => $title,
 			'summary'     => $summary,
 			'types'       => self::ordered_types(),
 			'per_section' => (int) Settings::value( 'per_section' ),
 			'copies'      => '1' === (string) get_option( 'perfllms_md_on' ),
-			'cap'         => max( 1, (int) apply_filters( 'perfllms_max_links', 2000 ) ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+			'cap'         => $cap,
 			'blocks'      => array(),
+			'extra'       => $extra['blocks'],
 			'counts'      => array(),
-			'total'       => 0,
+			'total'       => $extra['links'],
 			'read'        => 0,
-			'capped'      => false,
+			'capped'      => $extra['cut'],
 			'index'       => 0,
 			'page'        => 1,
 			'lines'       => array(),
@@ -94,7 +98,7 @@ final class Builder {
 		if ( '' !== $state['summary'] ) {
 			$blocks[] = '> ' . $state['summary'];
 		}
-		$blocks = array_merge( $blocks, $state['blocks'] );
+		$blocks = array_merge( $blocks, $state['blocks'], $state['extra'] ?? array() );
 		$body   = (string) apply_filters( 'perfllms_file', implode( "\n\n", $blocks ) . "\n" ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
 		return array(
 			'body'   => $body,
@@ -234,9 +238,20 @@ final class Builder {
 		if ( ! is_array( $entry ) || empty( $entry['url'] ) ) {
 			return null;
 		}
-		$title = str_replace( array( '[', ']' ), array( '\[', '\]' ), self::flat( (string) ( $entry['title'] ?? '' ) ) );
-		$line  = '- [' . $title . '](' . self::flat( (string) $entry['url'] ) . ')';
-		$note  = self::cut( self::flat( (string) ( $entry['note'] ?? '' ) ) );
+		return self::format( (string) ( $entry['title'] ?? '' ), (string) $entry['url'], (string) ( $entry['note'] ?? '' ) );
+	}
+
+	/**
+	 * One entry line in F2 step 4's format: escaped title, address, and a note cut at 200 characters.
+	 *
+	 * @param string $title The title.
+	 * @param string $url   The address.
+	 * @param string $note  The note.
+	 */
+	public static function format( string $title, string $url, string $note ): string {
+		$title = str_replace( array( '[', ']' ), array( '\[', '\]' ), self::flat( $title ) );
+		$line  = '- [' . $title . '](' . self::flat( $url ) . ')';
+		$note  = self::cut( self::flat( $note ) );
 		return '' === $note ? $line : $line . ': ' . $note;
 	}
 
@@ -271,7 +286,7 @@ final class Builder {
 	 *
 	 * @param string $text Text.
 	 */
-	private static function flat( string $text ): string {
+	public static function flat( string $text ): string {
 		return trim( (string) preg_replace( '/\s+/u', ' ', $text ) );
 	}
 

@@ -234,4 +234,111 @@ class BuilderTest extends WP_UnitTestCase {
 		$this->assertNotWPError( Entries::save( (string) $id, '<b></b>', 'Note' ) );
 		$this->assertStringContainsString( '[Plain](', Builder::build()['body'] );
 	}
+
+	private function sections( array $rows ): void {
+		$saved = Settings::update( array( 'sections' => $rows ) );
+		$this->assertIsArray( $saved );
+	}
+
+	public function test_a_section_is_written_after_the_post_sections() {
+		$this->make( 'post', 'Hello world', '2026-01-03 00:00:00' );
+		$this->sections(
+			array(
+				array(
+					'heading' => 'Elsewhere',
+					'links'   => array(
+						array(
+							'title' => 'Docs',
+							'url'   => 'https://docs.example.org/',
+							'note'  => 'The manual',
+						),
+					),
+				),
+			)
+		);
+		$body = Builder::build()['body'];
+		$this->assertStringEndsWith( "\n\n## Elsewhere\n\n- [Docs](https://docs.example.org/): The manual\n", $body );
+		$this->assertLessThan( strpos( $body, '## Elsewhere' ), strpos( $body, '## Posts' ) );
+	}
+
+	public function test_sections_keep_order_and_empty_ones_are_not_written() {
+		$link = array(
+			array(
+				'title' => 'Rock [live]',
+				'url'   => 'https://a.example.org/',
+				'note'  => '',
+			),
+		);
+		$this->sections(
+			array(
+				array(
+					'heading' => 'B',
+					'links'   => $link,
+				),
+				array(
+					'heading' => 'Empty',
+					'links'   => array(),
+				),
+				array(
+					'heading' => 'B',
+					'links'   => $link,
+				),
+			)
+		);
+		$body = Builder::build()['body'];
+		$this->assertSame( 2, substr_count( $body, "## B\n" ) );
+		$this->assertStringNotContainsString( 'Empty', $body );
+		$this->assertStringContainsString( 'Rock \\[live\\]', $body );
+	}
+
+	public function test_sections_count_first_toward_the_cap() {
+		add_filter( 'perfllms_max_links', static fn() => 20 );
+		$this->many( 'page', 25, 'G' );
+		$links = array();
+		for ( $i = 1; $i <= 5; $i++ ) {
+			$links[] = array(
+				'title' => 'L' . $i,
+				'url'   => 'https://a.example.org/' . $i,
+				'note'  => '',
+			);
+		}
+		$this->sections(
+			array(
+				array(
+					'heading' => 'Elsewhere',
+					'links'   => $links,
+				),
+			)
+		);
+		$record = Builder::build();
+		$this->assertSame( 15, $record['types']['page'] );
+		$this->assertSame( 20, $record['total'] );
+		$this->assertTrue( $record['capped'] );
+		$this->assertCount( 20, $this->lines( $record['body'] ) );
+	}
+
+	public function test_links_alone_over_the_cap_are_cut_to_the_cap() {
+		add_filter( 'perfllms_max_links', static fn() => 3 );
+		$this->many( 'page', 2, 'G' );
+		$links = array();
+		for ( $i = 1; $i <= 5; $i++ ) {
+			$links[] = array(
+				'title' => 'L' . $i,
+				'url'   => 'https://a.example.org/' . $i,
+				'note'  => '',
+			);
+		}
+		$this->sections(
+			array(
+				array(
+					'heading' => 'Elsewhere',
+					'links'   => $links,
+				),
+			)
+		);
+		$record = Builder::build();
+		$this->assertCount( 3, $this->lines( $record['body'] ) );
+		$this->assertStringNotContainsString( '[G', $record['body'] );
+		$this->assertTrue( $record['capped'] );
+	}
 }

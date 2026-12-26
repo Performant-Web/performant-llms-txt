@@ -156,7 +156,79 @@
 			}, select );
 	}
 
+	// The "Extra sections" editor (SPEC F11): rows are cloned from <template>s; nothing is stored until Save.
+	function addRow( btn ) {
+		const form = btn.closest( 'form' );
+		const kind = btn.dataset.perfllmsAdd;
+		const template = form.querySelector(
+			'template[data-perfllms-template="' + kind + '"]'
+		);
+		const target =
+			kind === 'section'
+				? form.querySelector( '[data-perfllms-sections]' )
+				: btn
+						.closest( '[data-perfllms-section]' )
+						.querySelector( '[data-perfllms-links]' );
+		target.appendChild( template.content.cloneNode( true ) );
+		syncSections( form );
+	}
+
+	function syncSections( form ) {
+		const sections = form.querySelectorAll( '[data-perfllms-section]' );
+		form.querySelector( '[data-perfllms-empty]' ).hidden =
+			sections.length > 0;
+		form.querySelector( '[data-perfllms-add="section"]' ).disabled =
+			sections.length >= Number( form.dataset.perfllmsMaxSections );
+		sections.forEach( function ( section ) {
+			section.querySelector( '[data-perfllms-add="link"]' ).disabled =
+				section.querySelectorAll( '[data-perfllms-link]' ).length >=
+				Number( form.dataset.perfllmsMaxLinks );
+		} );
+	}
+
+	function readSections( form ) {
+		return Array.from(
+			form.querySelectorAll( '[data-perfllms-section]' )
+		).map( function ( section ) {
+			return {
+				heading: section.querySelector( '[name="heading"]' ).value,
+				links: Array.from(
+					section.querySelectorAll( '[data-perfllms-link]' )
+				).map( function ( row ) {
+					return {
+						title: row.querySelector( '[name="link-title"]' ).value,
+						url: row.querySelector( '[name="link-url"]' ).value,
+						note: row.querySelector( '[name="link-note"]' ).value,
+					};
+				} ),
+			};
+		} );
+	}
+
+	const sectionsForm = document.querySelector(
+		'form[data-perfllms-kind="sections"]'
+	);
+	if ( sectionsForm ) {
+		syncSections( sectionsForm );
+	}
+
 	document.addEventListener( 'click', function ( event ) {
+		const add = event.target.closest( 'button[data-perfllms-add]' );
+		if ( add ) {
+			addRow( add );
+			return;
+		}
+		const drop = event.target.closest( 'button[data-perfllms-remove]' );
+		if ( drop ) {
+			const form = drop.closest( 'form' );
+			drop.closest(
+				drop.dataset.perfllmsRemove === 'section'
+					? '[data-perfllms-section]'
+					: '[data-perfllms-link]'
+			).remove();
+			syncSections( form );
+			return;
+		}
 		const copy = event.target.closest( 'button[data-perfllms-copy]' );
 		if ( copy ) {
 			copyBlock( copy );
@@ -195,6 +267,10 @@
 		const f = form.elements;
 		if ( form.dataset.perfllmsKind === 'left-out' ) {
 			send( form, { page: f.page.value } );
+			return;
+		}
+		if ( form.dataset.perfllmsKind === 'sections' ) {
+			send( form, { sections: readSections( form ) } );
 			return;
 		}
 		if ( form.dataset.perfllmsKind === 'entries' ) {
