@@ -154,6 +154,8 @@ final class Screen {
 			$view['full']     = array(
 				'mode'   => (string) Settings::value( 'full' ),
 				'record' => Store::get_full(),
+				'on'     => Store::full_on(),
+				'in_way' => LiveCheck::file_in_way( 'llms-full.txt' ),
 			);
 		}
 		if ( 'markdown' === $tab ) {

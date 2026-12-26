@@ -313,7 +313,12 @@
 			el.matches( 'input[type="checkbox"][data-perfllms-route]' )
 		) {
 			const data = {};
-			data[ el.dataset.perfllmsField ] = el.checked;
+			if ( el.dataset.perfllmsRoute === 'full' ) {
+				// llms-full.txt: ticking publishes, unticking keeps the preview.
+				data.mode = el.checked ? 'on' : 'preview';
+			} else {
+				data[ el.dataset.perfllmsField ] = el.checked;
+			}
 			send( el, data );
 		}
 	} );

@@ -519,6 +519,23 @@ class RestTest extends WP_UnitTestCase {
 		$bad = $this->call( 'POST', '/full', array( 'mode' => 'bad' ) );
 		$this->assertSame( 400, $bad->get_status() );
 		$this->assertSame( 'perfllms_invalid', $bad->as_error()->get_error_code() );
-		$this->assertSame( 400, $this->call( 'POST', '/full', array( 'mode' => 'on' ) )->get_status() );
+	}
+
+	public function test_full_on_needs_a_text_and_permalinks_then_holds_it() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$none = $this->call( 'POST', '/full', array( 'mode' => 'on' ) );
+		$this->assertSame( 409, $none->get_status() );
+		$this->assertSame( 'perfllms_no_file', $none->as_error()->get_error_code() );
+		Store::replace_full( array( 'body' => "# A\n" ) );
+		$this->set_permalink_structure( '' );
+		$plain = $this->call( 'POST', '/full', array( 'mode' => 'on' ) );
+		$this->assertSame( 'perfllms_plain_permalinks', $plain->as_error()->get_error_code() );
+		$this->assertFalse( Store::full_on() );
+		$this->set_permalink_structure( '/%postname%/' );
+		$this->assertSame( 202, $this->call( 'POST', '/full', array( 'mode' => 'on' ) )->get_status() );
+		$this->assertTrue( Store::full_on() );
+		$this->assertTrue( Store::get_full()['full_held'] );
+		$this->call( 'POST', '/full', array( 'mode' => 'preview' ) );
+		$this->assertFalse( Store::full_on() );
 	}
 }

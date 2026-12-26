@@ -43,10 +43,10 @@ final class Jobs {
 	}
 
 	/**
-	 * Keep the refresh scheduled while llms.txt or Markdown copies are on, and only then.
+	 * Keep the refresh scheduled while llms.txt, llms-full.txt or Markdown copies are on, and only then.
 	 */
 	public static function sync_refresh(): void {
-		if ( '1' === (string) get_option( 'perfllms_llms_on' ) || '1' === (string) get_option( 'perfllms_md_on' ) ) {
+		if ( Store::publishing() || '1' === (string) get_option( 'perfllms_md_on' ) ) {
 			JobRunner::schedule_recurring( self::REFRESH );
 		} else {
 			JobRunner::unschedule_recurring( self::REFRESH );
@@ -58,7 +58,7 @@ final class Jobs {
 	 * A failed or cancelled build leaves the flag set, so the next refresh retries it.
 	 */
 	public static function refresh(): void {
-		if ( Store::is_stale() && '1' === (string) get_option( 'perfllms_llms_on' ) ) {
+		if ( Store::is_stale() && Store::publishing() ) {
 			self::start_build();
 		}
 		$today = gmdate( 'Y-m-d' );

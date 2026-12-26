@@ -122,6 +122,15 @@ final class Status {
 			);
 		}
 
+		if ( Store::full_on() && '' === (string) get_option( 'permalink_structure' ) ) {
+			return self::line(
+				'amber',
+				__( 'llms-full.txt needs permalinks other than Plain.', 'performant-llms-txt' ),
+				__( 'Settings → Permalinks: choose any structure other than Plain', 'performant-llms-txt' ),
+				'full_plain'
+			);
+		}
+
 		if ( '' !== $live['llms']['state'] && null !== $record && 0 === (int) ( $record['total'] ?? 0 ) ) {
 			return self::line(
 				'amber',
@@ -165,7 +174,11 @@ final class Status {
 		$llms_live = ! $on || 'live' === $live['llms']['state'];
 		$md_live   = ! $md_on || 'live' === $live['md']['state'];
 		$bots_live = ! $bots || 'live' === $live['robots']['state'];
-		if ( ( $on || $md_on || $bots ) && $llms_live && $md_live && $bots_live ) {
+		$full      = Store::full_on() ? Store::get_full() : null;
+		if ( null !== $full && ! empty( $full['full_held'] ) ) {
+			$full = null;
+		}
+		if ( ( $on || $md_on || $bots || null !== $full ) && $llms_live && $md_live && $bots_live ) {
 			$sentences = array();
 			if ( $on ) {
 				$total       = (int) ( $record['total'] ?? 0 );
@@ -174,6 +187,15 @@ final class Status {
 					_n( 'llms.txt is live with %1$s page, built %2$s.', 'llms.txt is live with %1$s pages, built %2$s.', $total, 'performant-llms-txt' ),
 					number_format_i18n( $total ),
 					(string) wp_date( (string) get_option( 'date_format' ), (int) ( $record['built'] ?? 0 ) )
+				);
+			}
+			if ( null !== $full ) {
+				$count       = (int) ( $full['full_count'] ?? 0 );
+				$sentences[] = sprintf(
+					/* translators: 1: number of pages, 2: the date the file was built. */
+					_n( 'llms-full.txt is published with %1$s page, built %2$s.', 'llms-full.txt is published with %1$s pages, built %2$s.', $count, 'performant-llms-txt' ),
+					number_format_i18n( $count ),
+					(string) wp_date( (string) get_option( 'date_format' ), (int) ( $full['full_built'] ?? 0 ) )
 				);
 			}
 			if ( $md_on ) {

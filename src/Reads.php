@@ -26,7 +26,7 @@ final class Reads {
 	 */
 	public static function record( string $kind, int $post_id, int $status, string $user_agent ): void {
 		global $wpdb;
-		if ( ! in_array( $kind, array( 'llms', 'md' ), true ) || ! in_array( $status, array( 200, 304 ), true ) ) {
+		if ( ! in_array( $kind, array( 'llms', 'md', 'full' ), true ) || ! in_array( $status, array( 200, 304 ), true ) ) {
 			return;
 		}
 		$bot = Bots::match( $user_agent );

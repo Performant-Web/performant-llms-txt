@@ -9,12 +9,14 @@ import { setPluginStatus } from '../utils/main-flow';
 // or wrong one. tests/e2e/fixtures/security-probe.php lists our hooks and routes, and gives a user's
 // own nonce for an action (`nonce_for`).
 const REST: string[] = [
+	'/performant-llms/v1/archives',
 	'/performant-llms/v1/bots',
 	'/performant-llms/v1/build',
 	'/performant-llms/v1/build/cancel',
 	'/performant-llms/v1/check',
 	'/performant-llms/v1/entries',
 	'/performant-llms/v1/entries/(?P<id>\\d+)',
+	'/performant-llms/v1/full',
 	'/performant-llms/v1/left-out',
 	'/performant-llms/v1/left-out/(?P<id>\\d+)',
 	'/performant-llms/v1/llms',

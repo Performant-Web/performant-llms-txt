@@ -58,6 +58,13 @@ class ReadsTest extends WP_UnitTestCase {
 		$this->assertSame( '200', $rows[0]['status'] );
 	}
 
+	public function test_a_full_read_is_recorded() {
+		Reads::record( 'full', 0, 200, self::GPT );
+		$rows = $this->rows();
+		$this->assertCount( 1, $rows );
+		$this->assertSame( 'full', $rows[0]['kind'] );
+	}
+
 	public function test_other_agents_and_statuses_write_nothing() {
 		global $wpdb;
 		$before = $wpdb->num_queries;
