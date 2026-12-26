@@ -9,6 +9,7 @@ namespace Performant\LlmsTxt\Tests\Admin;
 
 use Performant\LlmsTxt\Admin\Screen;
 use Performant\LlmsTxt\Core\Settings;
+use Performant\LlmsTxt\LlmsTxt\Store;
 use WP_UnitTestCase;
 
 /**
@@ -182,5 +183,27 @@ class LlmsTabTest extends WP_UnitTestCase {
 		$this->assertNotEmpty( $wpdb->queries );
 		$this->assertLessThanOrEqual( 8, count( $wpdb->queries ) );
 		$this->assertStringContainsString( 'No archive to list yet.', $html );
+	}
+
+	public function test_full_off_sentence() {
+		$this->assertStringContainsString( 'llms-full.txt is off. A preview shows what would be public. Nothing is published until you switch it on.', $this->render() );
+	}
+
+	public function test_a_one_megabyte_full_text_stays_in_the_query_budget() {
+		global $wpdb;
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own switch.
+		}
+		Store::replace_full(
+			array(
+				'body'  => str_repeat( str_repeat( 'x', 99 ) . "\n", 10486 ),
+				'pages' => 5,
+			)
+		);
+		$wpdb->queries = array();
+		$html          = $this->render();
+		$this->assertNotEmpty( $wpdb->queries );
+		$this->assertLessThanOrEqual( 8, count( $wpdb->queries ) );
+		$this->assertStringContainsString( 'id="perfllms-full-file"', $html );
 	}
 }

@@ -61,6 +61,8 @@ class LifecycleUninstallTest extends WP_UnitTestCase {
 		Lifecycle::uninstall();
 		$this->assertTrue( $this->always_gone() );
 		$this->assertTrue( $this->gone( Lifecycle::DATA_OPTIONS ) );
+		$this->assertFalse( get_option( 'perfllms_full_file', false ) );
+		$this->assertFalse( get_option( 'perfllms_full_on', false ) );
 		$this->assertFalse( $this->table_exists() );
 	}
 
@@ -72,8 +74,15 @@ class LifecycleUninstallTest extends WP_UnitTestCase {
 		foreach ( Lifecycle::DATA_OPTIONS as $name ) {
 			$this->assertNotFalse( get_option( $name, false ), $name );
 		}
+		$this->assertNotFalse( get_option( 'perfllms_full_file', false ) );
+		$this->assertNotFalse( get_option( 'perfllms_full_on', false ) );
 		$this->assertTrue( $this->table_exists() );
 		$this->table_cleanup();
+	}
+
+	public function test_the_registry_lists_the_full_text_options() {
+		$this->assertContains( 'perfllms_full_file', Lifecycle::DATA_OPTIONS );
+		$this->assertContains( 'perfllms_full_on', Lifecycle::DATA_OPTIONS );
 	}
 
 	public function test_nothing_stored_is_no_error() {

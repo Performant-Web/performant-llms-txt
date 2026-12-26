@@ -151,17 +151,21 @@ class JobsTest extends WP_UnitTestCase {
 		$this->posts( 25 );
 		Settings::update( array( 'full' => 'preview' ) );
 		$this->assertTrue( Jobs::start_build() );
-		$runs = 0;
-		$last = 0;
+		$runs   = 0;
+		$counts = array();
 		while ( Jobs::build_status()['running'] && $runs < 20 ) {
 			JobRunner::run( 'build' );
 			++$runs;
+			$job = get_option( 'perfllms_job_build' );
+			if ( isset( $job['state']['full']['next'] ) ) {
+				$counts[] = (int) $job['state']['full']['next'];
+			}
 		}
 		$full = Store::get_full();
 		$this->assertSame( 25, $full['full_count'] );
 		$this->assertSame( 'preview', $full['full'] );
 		$this->assertNotNull( Store::get() );
-		unset( $last );
+		$this->assertSame( array( 10, 20, 25 ), array_slice( $counts, -3 ), 'Ten pages a batch: 10, 10, 5.' );
 	}
 
 	public function test_full_off_stores_no_full_text() {
@@ -186,5 +190,28 @@ class JobsTest extends WP_UnitTestCase {
 		Jobs::build_ended( 'cancelled', array(), '' );
 		$this->assertSame( '# Old', Store::get()['body'] );
 		$this->assertSame( '# Old full', Store::get_full()['body'] );
+	}
+
+	public function test_a_build_cancelled_in_the_full_phase_leaves_both_files() {
+		$this->posts( 25 );
+		Settings::update( array( 'full' => 'preview' ) );
+		Store::replace( array( 'body' => '# Old' ) );
+		Store::replace_full( array( 'body' => '# Old full' ) );
+		Jobs::start_build();
+		$runs = 0;
+		while ( $runs < 20 && ! $this->in_full_phase() ) {
+			JobRunner::run( 'build' );
+			++$runs;
+		}
+		$this->assertTrue( $this->in_full_phase(), 'The build reached the full phase.' );
+		JobRunner::cancel( 'build' );
+		$this->assertFalse( Jobs::build_status()['running'] );
+		$this->assertSame( '# Old', Store::get()['body'] );
+		$this->assertSame( '# Old full', Store::get_full()['body'] );
+	}
+
+	private function in_full_phase(): bool {
+		$job = get_option( 'perfllms_job_build' );
+		return isset( $job['state']['full'] );
 	}
 }
