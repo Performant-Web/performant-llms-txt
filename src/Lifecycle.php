@@ -25,7 +25,7 @@ final class Lifecycle {
 	public const ALWAYS_OPTIONS = array( 'perfllms_state', 'perfllms_db_version' );
 
 	/** Options kept when "Keep data" is ticked. */
-	public const DATA_OPTIONS = array( 'perfllms_llms_on', 'perfllms_md_on', 'perfllms_settings', 'perfllms_file', 'perfllms_full_file', 'perfllms_events' );
+	public const DATA_OPTIONS = array( 'perfllms_llms_on', 'perfllms_md_on', 'perfllms_settings', 'perfllms_file', 'perfllms_full_file', 'perfllms_full_on', 'perfllms_events' );
 
 	/** Scheduled hooks removed on every uninstall. */
 	public const HOOKS = array( 'perfllms_job', 'perfllms_refresh' );
@@ -56,12 +56,16 @@ final class Lifecycle {
 	 * @return void
 	 */
 	private static function reactivate(): void {
-		$switched = '1' === (string) get_option( 'perfllms_llms_on' ) || '1' === (string) get_option( 'perfllms_md_on' );
+		$switched = Store::publishing() || '1' === (string) get_option( 'perfllms_md_on' );
 		if ( ! $switched && ! Settings::value( 'blocked' ) ) {
 			return;
 		}
 		if ( $switched && null !== Store::get() ) {
 			Store::hold();
+			Store::flag_stale();
+		}
+		if ( Store::full_on() ) {
+			Store::hold_full();
 			Store::flag_stale();
 		}
 		foreach ( LiveCheck::FEATURES as $feature ) {
@@ -79,6 +83,7 @@ final class Lifecycle {
 		// add_option() keeps existing values; autoload on so a front-end check of a switch costs no query.
 		add_option( 'perfllms_llms_on', 0, '', true );
 		add_option( 'perfllms_md_on', 0, '', true );
+		add_option( 'perfllms_full_on', 0, '', true );
 		self::ensure_table();
 		update_option( 'perfllms_db_version', self::DB_VERSION, true );
 	}

@@ -23,6 +23,7 @@ class RouterTest extends WP_UnitTestCase {
 		parent::set_up();
 		$this->set_permalink_structure( '/%postname%/' );
 		update_option( 'perfllms_llms_on', 1 );
+		update_option( 'perfllms_full_on', 0 ); // Activation creates it, autoloaded.
 		Store::replace(
 			array(
 				'body'  => "# Site\n\n- [A](https://example.test/a)\n",
@@ -343,5 +344,47 @@ class RouterTest extends WP_UnitTestCase {
 		$answer = Router::answer_for( 'HEAD', '/llms.txt', array() );
 		$this->assertSame( 200, $answer['status'] );
 		$this->assertFalse( Router::should_record( 'HEAD', $answer['status'] ) );
+	}
+
+	private function publish_full(): void {
+		Store::replace_full( array( 'body' => "# Site\n\nOld text\n" ) );
+		update_option( 'perfllms_full_on', '1' );
+	}
+
+	public function test_full_is_served_when_on() {
+		$this->publish_full();
+		$answer = Router::answer_for( 'GET', '/llms-full.txt', array() );
+		$this->assertSame( 200, $answer['status'] );
+		$this->assertSame( 'full', $answer['headers']['X-Performant-Llms'] );
+		$this->assertSame( 'text/plain; charset=utf-8', $answer['headers']['Content-Type'] );
+		$this->assertSame( "# Site\n\nOld text\n", $answer['body'] );
+		$this->assertArrayNotHasKey( 'Cache-Control', $answer['headers'] );
+		$again = Router::answer_for( 'GET', '/llms-full.txt', array( 'If-None-Match' => $answer['headers']['ETag'] ) );
+		$this->assertSame( 304, $again['status'] );
+		$this->assertSame( '', $again['body'] );
+		$this->assertNull( Router::answer_for( 'POST', '/llms-full.txt', array() ) );
+	}
+
+	public function test_full_is_not_served_when_off_held_or_missing() {
+		$this->assertNull( Router::answer_for( 'GET', '/llms-full.txt', array() ) );
+		Store::replace_full( array( 'body' => "# Site\n" ) );
+		$this->assertNull( Router::answer_for( 'GET', '/llms-full.txt', array() ) );
+		update_option( 'perfllms_full_on', '1' );
+		Store::hold_full();
+		$this->assertNull( Router::answer_for( 'GET', '/llms-full.txt', array() ) );
+		delete_option( Store::FULL_OPTION );
+		$this->assertNull( Router::answer_for( 'GET', '/llms-full.txt', array() ) );
+	}
+
+	public function test_full_off_costs_no_query_and_sub_folder_home_works() {
+		update_option( 'perfllms_md_on', 0 );
+		wp_load_alloptions();
+		$before = $GLOBALS['wpdb']->num_queries;
+		Router::answer_for( 'GET', '/llms-full.txt', array() );
+		$this->assertSame( $before, $GLOBALS['wpdb']->num_queries );
+		$this->publish_full();
+		update_option( 'home', 'https://example.test/blog' );
+		$this->assertNotNull( Router::answer_for( 'GET', '/blog/llms-full.txt', array() ) );
+		$this->assertNull( Router::answer_for( 'GET', '/llms-full.txt', array() ) );
 	}
 }

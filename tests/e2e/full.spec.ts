@@ -35,5 +35,19 @@ test.describe( 'llms-full.txt preview', () => {
 		await expect( page.getByRole( 'button', { name: 'Switch off' } ) ).toBeVisible();
 		const response = await request.get( '/llms-full.txt', { failOnStatusCode: false } );
 		expect( response.status() ).toBe( 404 );
+
+		// Tick the switch: the build runs again and the file answers.
+		await page.getByRole( 'checkbox', { name: /Publish llms-full\.txt at/ } ).check();
+		await expect
+			.poll( async () => {
+				runJobQueue();
+				runDueCron();
+				const answer = await request.get( '/llms-full.txt', { failOnStatusCode: false } );
+				return answer.status() === 200 && ( await answer.text() ).startsWith( '# ' );
+			}, { timeout: 120_000, intervals: [ 3_000 ] } )
+			.toBe( true );
+		const live = await request.get( '/llms-full.txt' );
+		expect( live.headers()[ 'x-performant-llms' ] ).toBe( 'full' );
+		expect( live.headers()[ 'content-type' ] ).toContain( 'text/plain' );
 	} );
 } );

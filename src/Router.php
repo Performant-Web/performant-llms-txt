@@ -80,6 +80,9 @@ final class Router {
 		if ( '1' === (string) get_option( 'perfllms_llms_on' ) && self::home_path() . 'llms.txt' === $path ) {
 			return self::file_answer( $method, $request_headers );
 		}
+		if ( self::home_path() . 'llms-full.txt' === $path && Store::full_on() ) {
+			return self::full_answer( $method, $request_headers );
+		}
 		if ( '1' === (string) get_option( 'perfllms_md_on' ) && '.md' === substr( $path, -3 ) ) {
 			return self::copy_answer( $path, $method, $request_headers );
 		}
@@ -149,6 +152,29 @@ final class Router {
 			'text/plain; charset=utf-8',
 			'llms',
 			(int) ( $file['built'] ?? 0 ),
+			null,
+			$method,
+			$request_headers
+		) + array( 'object_id' => 0 );
+	}
+
+	/**
+	 * The answer for llms-full.txt, or null when the stored text is missing or held.
+	 *
+	 * @param string               $method          GET or HEAD.
+	 * @param array<string,string> $request_headers The request headers.
+	 * @return array{status:int,headers:array<string,string>,body:string,object_id:int}|null
+	 */
+	private static function full_answer( string $method, array $request_headers ): ?array {
+		$file = Store::get_full();
+		if ( null === $file || ! empty( $file['full_held'] ) ) {
+			return null;
+		}
+		return Responder::text(
+			(string) ( $file['body'] ?? '' ),
+			'text/plain; charset=utf-8',
+			'full',
+			(int) ( $file['full_built'] ?? 0 ),
 			null,
 			$method,
 			$request_headers

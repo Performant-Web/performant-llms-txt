@@ -16,6 +16,7 @@ final class Store {
 
 	public const OPTION      = 'perfllms_file';
 	public const FULL_OPTION = 'perfllms_full_file';
+	public const FULL_ON     = 'perfllms_full_on';
 
 	/**
 	 * The stored record, or null when there is none.
@@ -84,10 +85,37 @@ final class Store {
 	}
 
 	/**
+	 * Hold the stored full text: it is not served until the next build replaces it (SPEC F12).
+	 */
+	public static function hold_full(): void {
+		$record = self::get_full();
+		if ( null === $record || ! empty( $record['full_held'] ) ) {
+			return;
+		}
+		$record['full_held'] = true;
+		update_option( self::FULL_OPTION, $record, false );
+	}
+
+	/**
+	 * Whether llms-full.txt is published. One autoloaded flag, so a request for it costs no query when it is off.
+	 */
+	public static function full_on(): bool {
+		return '1' === (string) get_option( self::FULL_ON );
+	}
+
+	/**
+	 * Whether a file is published that the refresh must keep current: llms.txt or llms-full.txt.
+	 */
+	public static function publishing(): bool {
+		return self::full_on() || '1' === (string) get_option( 'perfllms_llms_on' );
+	}
+
+	/**
 	 * Delete the stored full text.
 	 */
 	public static function delete_full(): void {
 		delete_option( self::FULL_OPTION );
+		update_option( self::FULL_ON, '0', true );
 		State::update( array( 'full_capped' => false ) );
 	}
 

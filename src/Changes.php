@@ -58,7 +58,7 @@ final class Changes {
 	 * @param callable $matters Gets the archives setting; true when the change is listed.
 	 */
 	private static function flag_archives( callable $matters ): void {
-		if ( '1' !== (string) get_option( 'perfllms_llms_on' ) ) {
+		if ( ! Store::publishing() ) {
 			return;
 		}
 		if ( function_exists( 'wp_prime_option_caches' ) ) {
@@ -74,7 +74,7 @@ final class Changes {
 	 * Flag the file when llms.txt is on.
 	 */
 	public static function flag(): void {
-		if ( '1' === (string) get_option( 'perfllms_llms_on' ) ) {
+		if ( Store::publishing() ) {
 			Store::flag_stale();
 		}
 	}

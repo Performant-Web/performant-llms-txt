@@ -28,6 +28,7 @@ class ChangesTest extends WP_UnitTestCase {
 		delete_option( 'perfllms_settings' );
 		delete_option( 'perfllms_state' );
 		update_option( 'perfllms_llms_on', 1 );
+		update_option( 'perfllms_full_on', 0 ); // Activation creates it, autoloaded.
 		$this->http = 0;
 		add_filter(
 			'pre_http_request',
@@ -103,6 +104,25 @@ class ChangesTest extends WP_UnitTestCase {
 		$this->assertTrue( Store::is_stale() );
 		$this->assertSame( 0, $this->http );
 		$this->assertSame( $crons, $this->our_events() );
+	}
+
+	public function test_publishing_flags_when_only_full_is_on() {
+		update_option( 'perfllms_llms_on', 0 );
+		update_option( 'perfllms_full_on', '1' );
+		$id = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		$this->reset();
+		$ours = $this->queries_of_ours(
+			function () use ( $id ) {
+				wp_update_post(
+					array(
+						'ID'          => $id,
+						'post_status' => 'publish',
+					)
+				);
+			}
+		);
+		$this->assertLessThanOrEqual( 2, $ours );
+		$this->assertTrue( Store::is_stale() );
 	}
 
 	public function test_saving_published_flags() {

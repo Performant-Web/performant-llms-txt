@@ -392,13 +392,16 @@ final class Rest {
 	}
 
 	/**
-	 * POST /full: preview starts a build; off deletes the stored text (SPEC F12). `on` comes later.
+	 * POST /full: preview starts a build; on publishes; off deletes the stored text (SPEC F12).
 	 *
 	 * @param WP_REST_Request $request The request.
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function save_full( WP_REST_Request $request ) {
 		$mode = (string) $request['mode'];
+		if ( 'on' === $mode ) {
+			return self::publish_full();
+		}
 		if ( ! in_array( $mode, array( 'off', 'preview' ), true ) ) {
 			return new WP_Error( 'perfllms_invalid', __( 'Use off, preview or on.', 'performant-llms-txt' ), array( 'status' => 400 ) );
 		}
@@ -408,12 +411,44 @@ final class Rest {
 		}
 		if ( 'off' === $mode ) {
 			Store::delete_full();
+			Jobs::sync_refresh();
 			return new WP_REST_Response( array( 'full' => 'off' ) );
 		}
+		update_option( Store::FULL_ON, '0', true );
+		Jobs::sync_refresh();
 		return new WP_REST_Response(
 			array(
 				'full'  => 'preview',
 				'build' => Jobs::request_build(),
+			),
+			202
+		);
+	}
+
+	/**
+	 * POST /full with `on`: hold the stored text, build, and let the build that ends make it servable (SPEC F12).
+	 *
+	 * @return WP_REST_Response|WP_Error
+	 */
+	private static function publish_full() {
+		if ( self::is_plain() ) {
+			return self::plain_error();
+		}
+		if ( null === Store::get_full() ) {
+			return Base::error( 'perfllms_no_file', __( 'There is no llms-full.txt yet. Build a preview first.', 'performant-llms-txt' ), 409 );
+		}
+		$saved = Settings::update( array( 'full' => 'on' ) );
+		if ( is_wp_error( $saved ) ) {
+			return $saved;
+		}
+		update_option( Store::FULL_ON, '1', true );
+		Store::hold_full();
+		$build = Jobs::request_build();
+		Jobs::sync_refresh();
+		return new WP_REST_Response(
+			array(
+				'full'  => 'on',
+				'build' => $build,
 			),
 			202
 		);
