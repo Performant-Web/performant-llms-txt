@@ -96,6 +96,7 @@ class RestTest extends WP_UnitTestCase {
 			'sections' => array( 'POST', '/sections', array( 'sections' => array() ) ),
 			'settings' => array( 'POST', '/settings', array( 'keep_data' => true ) ),
 			'bots'     => array( 'POST', '/bots', array( 'blocked' => array( 'gptbot' ) ) ),
+			'full'     => array( 'POST', '/full', array( 'mode' => 'preview' ) ),
 		);
 	}
 
@@ -506,5 +507,18 @@ class RestTest extends WP_UnitTestCase {
 		$this->with_file();
 		$this->assertSame( 202, $this->call( 'POST', '/archives', array( 'posts_page' => true ) )->get_status() );
 		$this->assertTrue( \Performant\LlmsTxt\Archives::get()['on'], 'a missing key keeps its value' );
+	}
+
+	public function test_full_preview_off_and_invalid() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( 202, $this->call( 'POST', '/full', array( 'mode' => 'preview' ) )->get_status() );
+		$this->assertSame( 'preview', Settings::value( 'full' ) );
+		Store::replace_full( array( 'body' => "# A\n" ) );
+		$this->assertSame( 200, $this->call( 'POST', '/full', array( 'mode' => 'off' ) )->get_status() );
+		$this->assertFalse( get_option( 'perfllms_full_file', false ) );
+		$bad = $this->call( 'POST', '/full', array( 'mode' => 'bad' ) );
+		$this->assertSame( 400, $bad->get_status() );
+		$this->assertSame( 'perfllms_invalid', $bad->as_error()->get_error_code() );
+		$this->assertSame( 400, $this->call( 'POST', '/full', array( 'mode' => 'on' ) )->get_status() );
 	}
 }

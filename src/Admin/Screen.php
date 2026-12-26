@@ -122,6 +122,9 @@ final class Screen {
 		Diagnostics::prime_options(
 			array( 'perfllms_llms_on', 'perfllms_md_on', 'perfllms_job_build', 'perfllms_db_version', State::OPTION, Settings::OPTION, Store::OPTION )
 		);
+		if ( 'llms' === ( isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'llms' ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read-only tab choice.
+			Diagnostics::prime_options( array( Store::FULL_OPTION ) );
+		}
 		$tabs = self::tabs();
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read-only tab choice.
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'llms';
@@ -148,6 +151,10 @@ final class Screen {
 			$view['edit']     = self::edit_values();
 			$view['sections'] = Sections::get();
 			$view['archives'] = self::archives_data();
+			$view['full']     = array(
+				'mode'   => (string) Settings::value( 'full' ),
+				'record' => Store::get_full(),
+			);
 		}
 		if ( 'markdown' === $tab ) {
 			$view['markdown'] = self::markdown_data();

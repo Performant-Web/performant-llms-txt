@@ -9,8 +9,10 @@ namespace Performant\LlmsTxt;
 
 use Performant\LlmsTxt\Core\Events;
 use Performant\LlmsTxt\Core\JobRunner;
+use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\LlmsTxt\Builder;
+use Performant\LlmsTxt\LlmsTxt\Full;
 use Performant\LlmsTxt\LlmsTxt\Store;
 
 /**
@@ -123,11 +125,23 @@ final class Jobs {
 	 */
 	public static function build_batch( array $state, float $deadline ): array {
 		$result = Builder::step( $state, self::BATCH, $deadline );
+		$state  = $result['state'];
+		$done   = $result['done'];
+		$pages  = 0;
+		if ( $done && 'off' !== (string) Settings::value( 'full' ) ) {
+			// Second phase (SPEC F12): the text of the pages the entry list holds.
+			if ( ! isset( $state['full'] ) ) {
+				$state['full'] = Full::start( $state );
+			}
+			$state['full'] = Full::step( $state['full'], $deadline );
+			$done          = (bool) $state['full']['done'];
+			$pages         = (int) $state['full']['next'];
+		}
 		return array(
-			'state'    => $result['state'],
-			'done'     => $result['done'],
+			'state'    => $state,
+			'done'     => $done,
 			'progress' => array(
-				'done'  => (int) $result['state']['read'],
+				'done'  => (int) $state['read'] + $pages,
 				'total' => 0,
 			),
 		);
@@ -142,7 +156,17 @@ final class Jobs {
 	 */
 	public static function build_ended( string $result, array $state, string $error ): void {
 		if ( 'done' === $result ) {
-			Store::replace( Builder::finish( $state ) );
+			$record = Builder::finish( $state );
+			$full   = isset( $state['full'] ) ? Full::finish( $state['full'] ) : null;
+			Store::replace(
+				$record + array(
+					'full'       => null !== $full,
+					'full_pages' => (int) ( $full['pages'] ?? 0 ),
+				)
+			);
+			if ( null !== $full ) {
+				Store::replace_full( $full + array( 'full' => (string) Settings::value( 'full' ) ) );
+			}
 			Store::clear_error();
 			if ( Store::is_stale() ) {
 				self::start_build();

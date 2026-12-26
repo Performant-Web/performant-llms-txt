@@ -25,7 +25,7 @@ final class Lifecycle {
 	public const ALWAYS_OPTIONS = array( 'perfllms_state', 'perfllms_db_version' );
 
 	/** Options kept when "Keep data" is ticked. */
-	public const DATA_OPTIONS = array( 'perfllms_llms_on', 'perfllms_md_on', 'perfllms_settings', 'perfllms_file', 'perfllms_events' );
+	public const DATA_OPTIONS = array( 'perfllms_llms_on', 'perfllms_md_on', 'perfllms_settings', 'perfllms_file', 'perfllms_full_file', 'perfllms_events' );
 
 	/** Scheduled hooks removed on every uninstall. */
 	public const HOOKS = array( 'perfllms_job', 'perfllms_refresh' );

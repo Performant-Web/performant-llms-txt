@@ -396,4 +396,24 @@ class StatusTest extends WP_UnitTestCase {
 		$fields = \Performant\LlmsTxt\Status\Fields::diagnostics();
 		$this->assertSame( 'seopress (detected, value not understood)', $fields['SEO plugin'] );
 	}
+
+	public function test_full_text_at_its_limit_is_amber_below_the_cap_line() {
+		Store::replace_full(
+			array(
+				'body'   => "# A\n",
+				'capped' => true,
+			)
+		);
+		$line = Status::header();
+		$this->assertSame( 'amber', $line['colour'] );
+		$this->assertSame( 'llms-full.txt is at its limit of 1 MB, so some pages are not in it.', $line['text'] );
+		$this->assertSame( 'Choose fewer post types or lower Links per section, or raise the limit with the perfllms_max_full_bytes filter.', $line['fix'] );
+		Store::replace(
+			array(
+				'body'   => '# A',
+				'capped' => true,
+			)
+		);
+		$this->assertSame( 'cap', Status::header()['key'] );
+	}
 }

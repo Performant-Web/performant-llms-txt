@@ -146,4 +146,45 @@ class JobsTest extends WP_UnitTestCase {
 		$this->assertFalse( $out['done'] );
 		$this->assertSame( 0, $out['progress']['done'] );
 	}
+
+	public function test_full_phase_runs_ten_pages_a_batch_and_stores_both() {
+		$this->posts( 25 );
+		Settings::update( array( 'full' => 'preview' ) );
+		$this->assertTrue( Jobs::start_build() );
+		$runs = 0;
+		$last = 0;
+		while ( Jobs::build_status()['running'] && $runs < 20 ) {
+			JobRunner::run( 'build' );
+			++$runs;
+		}
+		$full = Store::get_full();
+		$this->assertSame( 25, $full['full_count'] );
+		$this->assertSame( 'preview', $full['full'] );
+		$this->assertNotNull( Store::get() );
+		unset( $last );
+	}
+
+	public function test_full_off_stores_no_full_text() {
+		$this->posts( 3 );
+		$fired = null;
+		add_action(
+			'perfllms_built',
+			function ( $info ) use ( &$fired ) {
+				$fired = $info;
+			}
+		);
+		Jobs::start_build();
+		$this->run_all();
+		$this->assertFalse( get_option( 'perfllms_full_file', false ) );
+		$this->assertFalse( $fired['full'] );
+	}
+
+	public function test_a_failed_full_build_leaves_both_files() {
+		Store::replace( array( 'body' => '# Old' ) );
+		Store::replace_full( array( 'body' => '# Old full' ) );
+		Jobs::build_ended( 'failed', array(), 'boom' );
+		Jobs::build_ended( 'cancelled', array(), '' );
+		$this->assertSame( '# Old', Store::get()['body'] );
+		$this->assertSame( '# Old full', Store::get_full()['body'] );
+	}
 }

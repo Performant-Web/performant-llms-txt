@@ -254,7 +254,12 @@
 		}
 		const el = event.target.closest( 'button[data-perfllms-route]' );
 		if ( el ) {
-			send( el );
+			send(
+				el,
+				el.dataset.perfllmsMode
+					? { mode: el.dataset.perfllmsMode }
+					: undefined
+			);
 		}
 	} );
 
