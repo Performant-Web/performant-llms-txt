@@ -96,6 +96,7 @@ class RestTest extends WP_UnitTestCase {
 			'sections' => array( 'POST', '/sections', array( 'sections' => array() ) ),
 			'settings' => array( 'POST', '/settings', array( 'keep_data' => true ) ),
 			'bots'     => array( 'POST', '/bots', array( 'blocked' => array( 'gptbot' ) ) ),
+			'archives' => array( 'POST', '/archives', array( 'on' => true ) ),
 			'full'     => array( 'POST', '/full', array( 'mode' => 'preview' ) ),
 		);
 	}
@@ -499,10 +500,12 @@ class RestTest extends WP_UnitTestCase {
 	}
 
 	public function test_archives_refusals_and_save() {
+		$before = get_option( 'perfllms_settings' );
 		$this->assertSame( 400, $this->call( 'POST', '/archives', array( 'taxonomies' => array( 'nope' ) ) )->get_status() );
 		$this->assertSame( 'perfllms_invalid', $this->call( 'POST', '/archives', array( 'taxonomies' => array( 'nope' ) ) )->as_error()->get_error_code() );
 		$this->assertSame( 400, $this->call( 'POST', '/archives', array( 'per_taxonomy' => 0 ) )->get_status() );
 		$this->assertSame( 400, $this->call( 'POST', '/archives', array( 'per_taxonomy' => 201 ) )->get_status() );
+		$this->assertSame( $before, get_option( 'perfllms_settings' ), 'a refused save stores nothing' );
 		$this->assertSame( 200, $this->call( 'POST', '/archives', array( 'on' => true ) )->get_status() );
 		$this->with_file();
 		$this->assertSame( 202, $this->call( 'POST', '/archives', array( 'posts_page' => true ) )->get_status() );
