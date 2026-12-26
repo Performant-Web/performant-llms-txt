@@ -55,6 +55,7 @@ final class Builder {
 			'index'       => 0,
 			'page'        => 1,
 			'lines'       => array(),
+			'ids'         => array(),
 			'cut'         => false,
 			'done'        => false,
 		);
@@ -167,6 +168,7 @@ final class Builder {
 			$line = self::entry( $post, ! empty( $state['copies'] ) );
 			if ( null !== $line ) {
 				$state['lines'][] = $line;
+				$state['ids'][]   = $post->ID;
 				++$state['total'];
 			}
 		}

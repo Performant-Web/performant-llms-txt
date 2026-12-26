@@ -37,6 +37,7 @@ final class Settings {
 			'entries'     => array(),
 			'sections'    => array(),
 			'archives'    => Archives::defaults(),
+			'full'        => 'off',
 			'blocked'     => array(),
 			'keep_data'   => false,
 		);
@@ -149,6 +150,11 @@ final class Settings {
 				return Sections::sanitize( $raw );
 			case 'archives':
 				return Archives::sanitize( $raw );
+			case 'full':
+				if ( in_array( $raw, array( 'off', 'preview', 'on' ), true ) ) {
+					return $raw;
+				}
+				return self::invalid( __( 'Use off, preview or on.', 'performant-llms-txt' ) );
 			case 'blocked':
 				return self::validate_blocked( $raw );
 			case 'keep_data':

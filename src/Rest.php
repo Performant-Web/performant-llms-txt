@@ -108,6 +108,17 @@ final class Rest {
 				'posts_page'   => array( 'type' => 'boolean' ),
 			)
 		);
+		Base::route(
+			'full',
+			'POST',
+			array( self::class, 'save_full' ),
+			array(
+				'mode' => array(
+					'type'     => 'string',
+					'required' => true,
+				),
+			)
+		);
 		Base::route( 'entries/(?P<id>\d+)', 'DELETE', array( self::class, 'remove_entry' ) );
 		Base::route(
 			'bots',
@@ -378,6 +389,34 @@ final class Rest {
 			return $saved;
 		}
 		return self::answer( array( 'archives' => $saved['archives'] ), $before !== $saved['archives'] );
+	}
+
+	/**
+	 * POST /full: preview starts a build; off deletes the stored text (SPEC F12). `on` comes later.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function save_full( WP_REST_Request $request ) {
+		$mode = (string) $request['mode'];
+		if ( ! in_array( $mode, array( 'off', 'preview' ), true ) ) {
+			return new WP_Error( 'perfllms_invalid', __( 'Use off, preview or on.', 'performant-llms-txt' ), array( 'status' => 400 ) );
+		}
+		$saved = Settings::update( array( 'full' => $mode ) );
+		if ( is_wp_error( $saved ) ) {
+			return $saved;
+		}
+		if ( 'off' === $mode ) {
+			Store::delete_full();
+			return new WP_REST_Response( array( 'full' => 'off' ) );
+		}
+		return new WP_REST_Response(
+			array(
+				'full'  => 'preview',
+				'build' => Jobs::request_build(),
+			),
+			202
+		);
 	}
 
 	/**

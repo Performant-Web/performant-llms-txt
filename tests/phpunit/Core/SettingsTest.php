@@ -31,6 +31,7 @@ class SettingsTest extends WP_UnitTestCase {
 					'per_taxonomy' => 50,
 					'posts_page'   => false,
 				),
+				'full'        => 'off',
 				'blocked'     => array(),
 				'keep_data'   => false,
 			),

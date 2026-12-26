@@ -14,7 +14,8 @@ use Performant\LlmsTxt\Core\State;
  */
 final class Store {
 
-	public const OPTION = 'perfllms_file';
+	public const OPTION      = 'perfllms_file';
+	public const FULL_OPTION = 'perfllms_full_file';
 
 	/**
 	 * The stored record, or null when there is none.
@@ -32,7 +33,7 @@ final class Store {
 	 * @param array<string,mixed> $record Keys built, types, total, capped, copies and body.
 	 */
 	public static function replace( array $record ): void {
-		$keys   = array( 'built', 'types', 'total', 'capped', 'copies' );
+		$keys   = array( 'built', 'types', 'total', 'capped', 'copies', 'full', 'full_pages' );
 		$stored = array(
 			'body'   => (string) ( $record['body'] ?? '' ),
 			'built'  => (int) ( $record['built'] ?? time() ),
@@ -43,7 +44,51 @@ final class Store {
 			'held'   => false,
 		);
 		update_option( self::OPTION, $stored, false );
-		do_action( 'perfllms_built', array_intersect_key( $stored, array_flip( $keys ) ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$info               = array_intersect_key( $stored, array_flip( $keys ) );
+		$info['full']       = (bool) ( $record['full'] ?? false );
+		$info['full_pages'] = (int) ( $record['full_pages'] ?? 0 );
+		do_action( 'perfllms_built', $info ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+	}
+
+	/**
+	 * The stored full text, or null. Never autoloaded; only the llms.txt tab and a request for llms-full.txt read it.
+	 *
+	 * @return array<string,mixed>|null
+	 */
+	public static function get_full(): ?array {
+		$record = get_option( self::FULL_OPTION, null );
+		return is_array( $record ) ? $record : null;
+	}
+
+	/**
+	 * Replace the stored full text, written whole (SPEC F12).
+	 *
+	 * @param array<string,mixed> $record Keys body, pages, capped and the mode in `full`.
+	 */
+	public static function replace_full( array $record ): void {
+		$capped = (bool) ( $record['capped'] ?? false );
+		update_option(
+			self::FULL_OPTION,
+			array(
+				'body'        => (string) ( $record['body'] ?? '' ),
+				'full'        => (string) ( $record['full'] ?? 'preview' ),
+				'full_built'  => time(),
+				'full_count'  => (int) ( $record['pages'] ?? 0 ),
+				'full_capped' => $capped,
+				'full_held'   => false,
+			),
+			false
+		);
+		// The status header reads this one flag, so it never loads the text.
+		State::update( array( 'full_capped' => $capped ) );
+	}
+
+	/**
+	 * Delete the stored full text.
+	 */
+	public static function delete_full(): void {
+		delete_option( self::FULL_OPTION );
+		State::update( array( 'full_capped' => false ) );
 	}
 
 	/**

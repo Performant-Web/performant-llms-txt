@@ -52,7 +52,7 @@ class StoreTest extends WP_UnitTestCase {
 		$autoload = $GLOBALS['wpdb']->get_var( $GLOBALS['wpdb']->prepare( "SELECT autoload FROM {$GLOBALS['wpdb']->options} WHERE option_name = %s", Store::OPTION ) );
 		$this->assertNotContains( $autoload, array( 'yes', 'on', 'auto', 'auto-on' ) );
 		$this->assertCount( 1, $fired );
-		$this->assertSame( array( 'built', 'types', 'total', 'capped', 'copies' ), array_keys( $fired[0] ) );
+		$this->assertSame( array( 'built', 'types', 'total', 'capped', 'copies', 'full', 'full_pages' ), array_keys( $fired[0] ) );
 	}
 
 	public function test_flag_stale_writes_once() {
@@ -104,5 +104,28 @@ class StoreTest extends WP_UnitTestCase {
 		$this->assertTrue( $after['held'] );
 		unset( $before['held'], $after['held'] );
 		$this->assertSame( $before, $after );
+	}
+
+	public function test_full_text_is_stored_without_autoload_and_not_read_by_get() {
+		global $wpdb;
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery
+		Store::replace_full(
+			array(
+				'body'   => "# A\n",
+				'pages'  => 2,
+				'capped' => true,
+			)
+		);
+		$autoload = $wpdb->get_var( $wpdb->prepare( "SELECT autoload FROM {$wpdb->options} WHERE option_name = %s", Store::FULL_OPTION ) );
+		$this->assertNotContains( $autoload, array( 'yes', 'on', 'auto', 'auto-on' ) );
+		$record = Store::get_full();
+		$this->assertSame( 2, $record['full_count'] );
+		$this->assertTrue( $record['full_capped'] );
+		$this->assertFalse( $record['full_held'] );
+		wp_cache_flush();
+		$before = $wpdb->num_queries;
+		Store::get();
+		$this->assertArrayNotHasKey( Store::FULL_OPTION, wp_load_alloptions() );
+		$this->assertLessThanOrEqual( 2, $wpdb->num_queries - $before );
 	}
 }

@@ -112,6 +112,16 @@ final class Status {
 			);
 		}
 
+		if ( State::value( 'full_capped', false ) ) {
+			return self::line(
+				'amber',
+				/* translators: %s: the size limit, e.g. 1 MB. */
+				sprintf( __( 'llms-full.txt is at its limit of %s, so some pages are not in it.', 'performant-llms-txt' ), size_format( max( 1, (int) apply_filters( 'perfllms_max_full_bytes', 1048576 ) ) ) ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+				__( 'Choose fewer post types or lower Links per section, or raise the limit with the perfllms_max_full_bytes filter.', 'performant-llms-txt' ),
+				'full_cap'
+			);
+		}
+
 		if ( '' !== $live['llms']['state'] && null !== $record && 0 === (int) ( $record['total'] ?? 0 ) ) {
 			return self::line(
 				'amber',
