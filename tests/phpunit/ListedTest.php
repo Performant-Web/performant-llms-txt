@@ -261,6 +261,13 @@ class ListedTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function tear_down() {
+		global $wpdb;
+		// The table is made by DDL, which the test transaction does not roll back.
+		$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}aioseo_posts`" ); // phpcs:ignore WordPress.DB
+		parent::tear_down();
+	}
+
 	private function aioseo_table(): void {
 		global $wpdb;
 		$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}aioseo_posts`" ); // phpcs:ignore WordPress.DB
@@ -333,6 +340,32 @@ class ListedTest extends WP_UnitTestCase {
 		Listed::batch( 'post', 1 );
 		remove_filter( 'query', array( $this, 'count_aioseo_query' ) );
 		$this->assertSame( 1, $this->aioseo_queries );
+	}
+
+	/**
+	 * Runs apart, so the constant stays local. SPEC §10 v0.2: SEOPress adds at most one post-meta query per batch.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_batch_of_200_with_only_seopress_adds_at_most_one_query() {
+		for ( $i = 0; $i < 200; $i++ ) {
+			$this->make();
+		}
+		wp_cache_flush();
+		$this->perfllms_sql = array();
+		add_filter( 'query', array( $this, 'record_sql' ) );
+		Listed::batch( 'post', 1 );
+		remove_filter( 'query', array( $this, 'record_sql' ) );
+		$without = count( $this->matching( 'postmeta' ) );
+
+		define( 'SEOPRESS_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		wp_cache_flush();
+		$this->perfllms_sql = array();
+		add_filter( 'query', array( $this, 'record_sql' ) );
+		Listed::batch( 'post', 1 );
+		remove_filter( 'query', array( $this, 'record_sql' ) );
+		$this->assertLessThanOrEqual( 1, count( $this->matching( 'postmeta' ) ) - $without, implode( "\n", $this->perfllms_sql ) );
 	}
 
 	/**
