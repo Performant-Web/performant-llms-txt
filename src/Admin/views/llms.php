@@ -59,5 +59,6 @@ require __DIR__ . '/llms-settings.php';
 require __DIR__ . '/left-out.php';
 require __DIR__ . '/entries.php';
 require __DIR__ . '/sections.php';
+require __DIR__ . '/archives.php';
 ?>
 </div>

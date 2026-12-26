@@ -154,4 +154,33 @@ class LlmsTabTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 8, count( $wpdb->queries ) );
 		$this->assertSame( 250, substr_count( $html, 'name="link-url"' ) - 2 );
 	}
+
+	public function test_archives_off_sentence_and_category_pre_ticked() {
+		$html = $this->render();
+		$this->assertStringContainsString( 'Archives are not listed.', $html );
+		$this->assertMatchesRegularExpression( '/name="taxonomies" value="category"\s+checked/', $html );
+		$this->assertStringNotContainsString( 'value="post_format"', $html );
+	}
+
+	public function test_archives_on_stays_in_the_query_budget() {
+		Settings::update(
+			array(
+				'archives' => array(
+					'on'           => true,
+					'taxonomies'   => array( 'category' ),
+					'per_taxonomy' => 50,
+					'posts_page'   => false,
+				),
+			)
+		);
+		global $wpdb;
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own switch.
+		}
+		$wpdb->queries = array();
+		$html          = $this->render();
+		$this->assertNotEmpty( $wpdb->queries );
+		$this->assertLessThanOrEqual( 8, count( $wpdb->queries ) );
+		$this->assertStringContainsString( 'No archive to list yet.', $html );
+	}
 }

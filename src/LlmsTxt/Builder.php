@@ -7,6 +7,7 @@
 
 namespace Performant\LlmsTxt\LlmsTxt;
 
+use Performant\LlmsTxt\Archives;
 use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Entries;
 use Performant\LlmsTxt\Listed;
@@ -98,7 +99,8 @@ final class Builder {
 		if ( '' !== $state['summary'] ) {
 			$blocks[] = '> ' . $state['summary'];
 		}
-		$blocks = array_merge( $blocks, $state['blocks'], $state['extra'] ?? array() );
+		$state  = self::archives( $state );
+		$blocks = array_merge( $blocks, $state['blocks'], $state['extra'] ?? array(), $state['archives'] ?? array() );
 		$body   = (string) apply_filters( 'perfllms_file', implode( "\n\n", $blocks ) . "\n" ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
 		return array(
 			'body'   => $body,
@@ -108,6 +110,31 @@ final class Builder {
 			'capped' => (bool) $state['capped'],
 			'copies' => ! empty( $state['copies'] ),
 		);
+	}
+
+	/**
+	 * The `## Archives` block (SPEC F13): after everything else, in the room the cap leaves.
+	 *
+	 * @param array<string,mixed> $state A finished state.
+	 * @return array<string,mixed>
+	 */
+	private static function archives( array $state ): array {
+		if ( ! Archives::get()['on'] ) {
+			return $state;
+		}
+		$room   = max( 0, (int) $state['cap'] - (int) $state['total'] );
+		$result = 0 === $room ? array(
+			'lines' => array(),
+			'cut'   => false,
+		) : Archives::lines( $room );
+		if ( $result['cut'] ) {
+			$state['capped'] = true;
+		}
+		if ( $result['lines'] ) {
+			$state['archives'] = array( '## ' . __( 'Archives', 'performant-llms-txt' ), implode( "\n", $result['lines'] ) );
+			$state['total']   += count( $result['lines'] );
+		}
+		return $state;
 	}
 
 	/**

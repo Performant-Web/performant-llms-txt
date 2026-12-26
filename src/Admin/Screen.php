@@ -19,6 +19,7 @@ use Performant\LlmsTxt\LiveCheck;
 use Performant\LlmsTxt\Reads;
 use Performant\LlmsTxt\Router;
 use Performant\LlmsTxt\Sections;
+use Performant\LlmsTxt\Archives;
 use Performant\LlmsTxt\LlmsTxt\Store;
 use Performant\LlmsTxt\Status;
 
@@ -146,6 +147,7 @@ final class Screen {
 			$view['entries']  = self::entry_rows();
 			$view['edit']     = self::edit_values();
 			$view['sections'] = Sections::get();
+			$view['archives'] = self::archives_data();
 		}
 		if ( 'markdown' === $tab ) {
 			$view['markdown'] = self::markdown_data();
@@ -222,6 +224,21 @@ final class Screen {
 			'per_section' => (int) Settings::value( 'per_section' ),
 			'summary'     => (string) Settings::value( 'summary' ),
 		);
+	}
+
+	/**
+	 * What the Archives part shows: the setting (category pre-ticked until saved), the choices, and whether anything would be listed.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function archives_data(): array {
+		$setting = Archives::get();
+		if ( ! $setting['taxonomies'] ) {
+			$setting['taxonomies'] = array( 'category' );
+		}
+		$setting['choices'] = Archives::choices();
+		$setting['empty']   = $setting['on'] && ! Archives::lines( 1 )['lines'];
+		return $setting;
 	}
 
 	/**

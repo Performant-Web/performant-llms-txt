@@ -7,6 +7,7 @@
 
 namespace Performant\LlmsTxt\Core;
 
+use Performant\LlmsTxt\Archives;
 use Performant\LlmsTxt\Bots;
 use Performant\LlmsTxt\Entries;
 use Performant\LlmsTxt\Sections;
@@ -35,6 +36,7 @@ final class Settings {
 			'left_out'    => array(),
 			'entries'     => array(),
 			'sections'    => array(),
+			'archives'    => Archives::defaults(),
 			'blocked'     => array(),
 			'keep_data'   => false,
 		);
@@ -145,6 +147,8 @@ final class Settings {
 				return Entries::sanitize( $raw );
 			case 'sections':
 				return Sections::sanitize( $raw );
+			case 'archives':
+				return Archives::sanitize( $raw );
 			case 'blocked':
 				return self::validate_blocked( $raw );
 			case 'keep_data':

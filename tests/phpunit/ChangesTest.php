@@ -211,4 +211,50 @@ class ChangesTest extends WP_UnitTestCase {
 		$this->assertSame( array(), Settings::value( 'entries' ) );
 		$this->assertLessThanOrEqual( 4, $queries );
 	}
+
+	public function test_a_ticked_term_flags_cheaply_and_a_tag_does_not() {
+		Settings::update(
+			array(
+				'archives' => array(
+					'on'           => true,
+					'taxonomies'   => array( 'category' ),
+					'per_taxonomy' => 50,
+					'posts_page'   => false,
+				),
+			)
+		);
+		$cat = self::factory()->term->create( array( 'taxonomy' => 'category' ) );
+		$tag = self::factory()->term->create( array( 'taxonomy' => 'post_tag' ) );
+		$this->reset();
+		wp_cache_flush();
+		$ours = $this->queries_of_ours(
+			function () use ( $cat ) {
+				wp_update_term( $cat, 'category', array( 'name' => 'Renamed' ) );
+			}
+		);
+		$this->assertTrue( Store::is_stale() );
+		$this->assertLessThanOrEqual( 2, $ours );
+		$this->assertSame( 0, $this->http );
+		$this->reset();
+		wp_update_term( $tag, 'post_tag', array( 'name' => 'Renamed' ) );
+		$this->assertFalse( Store::is_stale() );
+	}
+
+	public function test_a_term_with_llms_off_makes_no_query() {
+		Settings::update(
+			array(
+				'archives' => array(
+					'on'           => true,
+					'taxonomies'   => array( 'category' ),
+					'per_taxonomy' => 50,
+					'posts_page'   => false,
+				),
+			)
+		);
+		$cat = self::factory()->term->create( array( 'taxonomy' => 'category' ) );
+		update_option( 'perfllms_llms_on', 0 );
+		$this->reset();
+		$this->assertSame( 0, $this->queries_of_ours( static fn() => \Performant\LlmsTxt\Changes::term( $cat, 0, 'category' ) ) );
+		$this->assertFalse( Store::is_stale() );
+	}
 }

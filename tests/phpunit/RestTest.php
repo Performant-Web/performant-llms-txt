@@ -496,4 +496,15 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 400, $response->get_status() );
 		$this->assertSame( 'sections[0].heading', $response->as_error()->get_error_data()['field'] );
 	}
+
+	public function test_archives_refusals_and_save() {
+		$this->assertSame( 400, $this->call( 'POST', '/archives', array( 'taxonomies' => array( 'nope' ) ) )->get_status() );
+		$this->assertSame( 'perfllms_invalid', $this->call( 'POST', '/archives', array( 'taxonomies' => array( 'nope' ) ) )->as_error()->get_error_code() );
+		$this->assertSame( 400, $this->call( 'POST', '/archives', array( 'per_taxonomy' => 0 ) )->get_status() );
+		$this->assertSame( 400, $this->call( 'POST', '/archives', array( 'per_taxonomy' => 201 ) )->get_status() );
+		$this->assertSame( 200, $this->call( 'POST', '/archives', array( 'on' => true ) )->get_status() );
+		$this->with_file();
+		$this->assertSame( 202, $this->call( 'POST', '/archives', array( 'posts_page' => true ) )->get_status() );
+		$this->assertTrue( \Performant\LlmsTxt\Archives::get()['on'], 'a missing key keeps its value' );
+	}
 }

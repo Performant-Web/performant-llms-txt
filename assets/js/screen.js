@@ -273,6 +273,17 @@
 			send( form, { sections: readSections( form ) } );
 			return;
 		}
+		if ( form.dataset.perfllmsKind === 'archives' ) {
+			send( form, {
+				on: f.on.checked,
+				taxonomies: Array.from(
+					form.querySelectorAll( 'input[name="taxonomies"]:checked' )
+				).map( ( box ) => box.value ),
+				per_taxonomy: parseInt( f.per_taxonomy.value, 10 ) || 0,
+				posts_page: f.posts_page.checked,
+			} );
+			return;
+		}
 		if ( form.dataset.perfllmsKind === 'entries' ) {
 			send( form, {
 				page: f.page.value,
