@@ -163,4 +163,23 @@ class JobsRefreshTest extends WP_UnitTestCase {
 		Jobs::sync_refresh();
 		$this->assertFalse( wp_next_scheduled( Jobs::REFRESH ) );
 	}
+
+	public function test_full_on_and_llms_off_a_flagged_refresh_rebuilds_both_texts() {
+		update_option( 'perfllms_llms_on', 0 );
+		update_option( 'perfllms_full_on', '1' );
+		Settings::update( array( 'full' => 'on' ) );
+		self::factory()->post->create(
+			array(
+				'post_status' => 'publish',
+				'post_title'  => 'Only in the full text',
+			)
+		);
+		Store::flag_stale();
+		Jobs::refresh();
+		$this->assertTrue( Jobs::build_status()['running'] );
+		$this->finish();
+		$this->assertStringContainsString( 'Only in the full text', Store::get()['body'] );
+		$this->assertStringContainsString( 'Only in the full text', Store::get_full()['body'] );
+		update_option( 'perfllms_full_on', '0' );
+	}
 }

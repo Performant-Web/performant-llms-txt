@@ -65,6 +65,11 @@ class ReadsTest extends WP_UnitTestCase {
 		$this->assertSame( 'full', $rows[0]['kind'] );
 	}
 
+	public function test_a_browser_asking_for_full_writes_no_row() {
+		Reads::record( 'full', 0, 200, 'Mozilla/5.0 Chrome/120.0 Safari/537.36' );
+		$this->assertCount( 0, $this->rows() );
+	}
+
 	public function test_other_agents_and_statuses_write_nothing() {
 		global $wpdb;
 		$before = $wpdb->num_queries;

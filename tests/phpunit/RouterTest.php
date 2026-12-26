@@ -387,4 +387,65 @@ class RouterTest extends WP_UnitTestCase {
 		$this->assertNotNull( Router::answer_for( 'GET', '/blog/llms-full.txt', array() ) );
 		$this->assertNull( Router::answer_for( 'GET', '/llms-full.txt', array() ) );
 	}
+
+	public function test_a_post_drafted_after_the_preview_is_gone_after_the_rebuild_and_held_text_answers_nothing() {
+		update_option( 'perfllms_full_on', '1' );
+		$id    = self::factory()->post->create(
+			array(
+				'post_status'  => 'publish',
+				'post_title'   => 'Secret turned draft',
+				'post_content' => 'Words that must not leak.',
+			)
+		);
+		$build = function (): void {
+			$state = \Performant\LlmsTxt\LlmsTxt\Builder::start();
+			do {
+				$out   = \Performant\LlmsTxt\Jobs::build_batch( $state, microtime( true ) + 30 );
+				$state = $out['state'];
+			} while ( ! $out['done'] );
+			\Performant\LlmsTxt\Jobs::build_ended( 'done', $state, '' );
+		};
+		\Performant\LlmsTxt\Core\Settings::update( array( 'full' => 'on' ) );
+		$build();
+		$answer = Router::answer_for( 'GET', '/llms-full.txt', array() );
+		$this->assertStringContainsString( 'Words that must not leak.', $answer['body'] );
+
+		wp_update_post(
+			array(
+				'ID'          => $id,
+				'post_status' => 'draft',
+			)
+		);
+		Store::hold_full();
+		$this->assertNull( Router::answer_for( 'GET', '/llms-full.txt', array() ), 'Held text answers nothing.' );
+
+		// The worst case: the entry list was read while the post was published, the full phase runs after it was drafted.
+		wp_update_post(
+			array(
+				'ID'          => $id,
+				'post_status' => 'publish',
+			)
+		);
+		$state = \Performant\LlmsTxt\LlmsTxt\Builder::start();
+		do {
+			$out   = \Performant\LlmsTxt\LlmsTxt\Builder::step( $state, 200, microtime( true ) + 30 );
+			$state = $out['state'];
+		} while ( ! $out['done'] );
+		$this->assertContains( $id, $state['ids'] );
+		wp_update_post(
+			array(
+				'ID'          => $id,
+				'post_status' => 'draft',
+			)
+		);
+		$full = \Performant\LlmsTxt\LlmsTxt\Full::start( $state );
+		do {
+			$full = \Performant\LlmsTxt\LlmsTxt\Full::step( $full, microtime( true ) + 30 );
+		} while ( ! $full['done'] );
+		Store::replace_full( \Performant\LlmsTxt\LlmsTxt\Full::finish( $full ) );
+		$answer = Router::answer_for( 'GET', '/llms-full.txt', array() );
+		$this->assertNotNull( $answer );
+		$this->assertStringNotContainsString( 'Words that must not leak.', $answer['body'] );
+		$this->assertStringNotContainsString( 'Secret turned draft', $answer['body'] );
+	}
 }
