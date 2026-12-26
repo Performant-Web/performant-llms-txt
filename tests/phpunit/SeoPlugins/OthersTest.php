@@ -7,6 +7,7 @@
 
 namespace Performant\LlmsTxt\Tests\SeoPlugins;
 
+use Performant\LlmsTxt\Listed;
 use Performant\LlmsTxt\SeoPlugins\Others;
 use WP_UnitTestCase;
 
@@ -14,6 +15,13 @@ use WP_UnitTestCase;
  * Covers SeoPlugins\Others.
  */
 class OthersTest extends WP_UnitTestCase {
+
+	public function tear_down() {
+		global $wpdb;
+		// The table is made by DDL, which the test transaction does not roll back.
+		$wpdb->query( "DROP TABLE IF EXISTS `{$wpdb->prefix}aioseo_posts`" ); // phpcs:ignore WordPress.DB
+		parent::tear_down();
+	}
 
 	private function post( array $meta = array() ): \WP_Post {
 		$id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
@@ -92,9 +100,35 @@ class OthersTest extends WP_UnitTestCase {
 		update_option( 'aioseo_options_dynamic', $type );
 		$this->assertTrue( Others::understood( 'aioseo' ) );
 		$this->assertTrue( Others::noindex( $this->post() ) );
+		// robots_default 1 hands the decision to the post type, so its noindex applies here.
+		$inherits = $this->post();
+		$this->row(
+			$inherits,
+			array(
+				'robots_default' => 1,
+				'robots_noindex' => 0,
+			)
+		);
+		$this->assertTrue( Others::noindex( $inherits ) );
 		update_option( 'aioseo_options_dynamic', '{not json' );
 		$this->assertFalse( Others::understood( 'aioseo' ) );
 		$this->assertFalse( Others::noindex( $this->post() ) );
+	}
+
+	/**
+	 * An option that cannot be read says nothing, so the post stays listed (SPEC F9).
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_aioseo_unreadable_option_leaves_post_listed() {
+		define( 'AIOSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$this->table();
+		update_option( 'aioseo_options_dynamic', '{not json' );
+		$post = $this->post();
+		$this->assertFalse( Others::understood( 'aioseo' ) );
+		$this->assertTrue( Listed::is_listed( $post ) );
+		$this->assertSame( 'listed', Listed::reason( $post ) );
 	}
 
 	/**
