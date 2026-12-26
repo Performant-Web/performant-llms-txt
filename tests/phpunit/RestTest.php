@@ -84,6 +84,15 @@ class RestTest extends WP_UnitTestCase {
 			'markdown' => array( 'POST', '/markdown', array( 'on' => true ) ),
 			'left-out' => array( 'POST', '/left-out', array( 'page' => '1' ) ),
 			'put-back' => array( 'DELETE', '/left-out/1', array() ),
+			'entries'  => array(
+				'POST',
+				'/entries',
+				array(
+					'page'  => '1',
+					'title' => 'T',
+				),
+			),
+			'entry-rm' => array( 'DELETE', '/entries/1', array() ),
 			'settings' => array( 'POST', '/settings', array( 'keep_data' => true ) ),
 			'bots'     => array( 'POST', '/bots', array( 'blocked' => array( 'gptbot' ) ) ),
 		);
@@ -414,5 +423,35 @@ class RestTest extends WP_UnitTestCase {
 
 	public function test_bots_requires_the_list() {
 		$this->assertSame( 400, $this->call( 'POST', '/bots', array( 'x' => 1 ) )->get_status() );
+	}
+
+	public function test_remove_entry_unknown_is_404() {
+		$response = $this->call( 'DELETE', '/entries/999', array() );
+		$this->assertSame( 404, $response->get_status() );
+		$this->assertSame( 'perfllms_no_entry', $response->as_error()->get_error_code() );
+	}
+
+	public function test_save_entry_with_a_file_is_202_and_without_is_200() {
+		$post  = self::factory()->post->create();
+		$first = $this->call(
+			'POST',
+			'/entries',
+			array(
+				'page'  => (string) $post,
+				'title' => 'Own',
+			)
+		);
+		$this->assertSame( 200, $first->get_status() );
+		$this->with_file();
+		$second = $this->call(
+			'POST',
+			'/entries',
+			array(
+				'page' => (string) $post,
+				'note' => 'A note',
+			)
+		);
+		$this->assertSame( 202, $second->get_status() );
+		$this->assertSame( 1, $second->get_data()['entries'] );
 	}
 }

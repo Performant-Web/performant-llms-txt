@@ -57,5 +57,6 @@ $perfllms_disabled = ! empty( $view['build']['running'] );
 <?php
 require __DIR__ . '/llms-settings.php';
 require __DIR__ . '/left-out.php';
+require __DIR__ . '/entries.php';
 ?>
 </div>

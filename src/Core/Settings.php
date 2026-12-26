@@ -8,6 +8,7 @@
 namespace Performant\LlmsTxt\Core;
 
 use Performant\LlmsTxt\Bots;
+use Performant\LlmsTxt\Entries;
 use WP_Error;
 
 /**
@@ -31,6 +32,7 @@ final class Settings {
 			'per_section' => 100,
 			'summary'     => '',
 			'left_out'    => array(),
+			'entries'     => array(),
 			'blocked'     => array(),
 			'keep_data'   => false,
 		);
@@ -137,6 +139,8 @@ final class Settings {
 				return self::invalid( __( 'The summary can be 300 characters at most.', 'performant-llms-txt' ) );
 			case 'left_out':
 				return self::validate_left_out( $raw );
+			case 'entries':
+				return Entries::sanitize( $raw );
 			case 'blocked':
 				return self::validate_blocked( $raw );
 			case 'keep_data':

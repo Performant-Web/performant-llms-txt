@@ -95,4 +95,29 @@ class LlmsTabTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 8, count( $wpdb->queries ) );
 		$this->assertSame( 1000, substr_count( $html, 'Put back' ) );
 	}
+
+	public function test_entries_empty_state() {
+		$this->assertStringContainsString( 'No titles or notes changed. Each page is listed with its own title and, when it has one, its excerpt.', $this->render() );
+	}
+
+	public function test_five_hundred_entries_stay_in_the_query_budget() {
+		global $wpdb;
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own switch.
+		}
+		$ids  = self::factory()->post->create_many( 500, array( 'post_status' => 'draft' ) );
+		$list = array();
+		foreach ( $ids as $id ) {
+			$list[ $id ] = array(
+				'title' => 'T',
+				'note'  => '',
+			);
+		}
+		Settings::update( array( 'entries' => $list ) );
+		$wpdb->queries = array();
+		$html          = $this->render();
+		$this->assertNotEmpty( $wpdb->queries );
+		$this->assertLessThanOrEqual( 8, count( $wpdb->queries ) );
+		$this->assertSame( 500, substr_count( $html, 'Not in the file now: Not published' ) );
+	}
 }

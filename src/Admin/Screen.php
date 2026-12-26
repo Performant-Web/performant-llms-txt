@@ -11,6 +11,7 @@ use Performant\LlmsTxt\Core\Diagnostics;
 use Performant\LlmsTxt\Core\Settings;
 use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\Bots;
+use Performant\LlmsTxt\Entries;
 use Performant\LlmsTxt\Jobs;
 use Performant\LlmsTxt\Lifecycle;
 use Performant\LlmsTxt\Listed;
@@ -141,6 +142,8 @@ final class Screen {
 			$view['settings'] = self::settings_data();
 			$view['left_out'] = self::left_out_rows();
 			$view['in_way']   = LiveCheck::file_in_way( 'llms.txt' );
+			$view['entries']  = self::entry_rows();
+			$view['edit']     = self::edit_values();
 		}
 		if ( 'markdown' === $tab ) {
 			$view['markdown'] = self::markdown_data();
@@ -258,5 +261,55 @@ final class Screen {
 			);
 		}
 		return $rows;
+	}
+
+	/**
+	 * The overrides in saved order, the posts primed with one query.
+	 *
+	 * @return array<int,array{id:int,title:string,own_title:string,note:string,deleted:bool,reason:string}>
+	 */
+	public static function entry_rows(): array {
+		$list = Entries::get();
+		if ( ! $list ) {
+			return array();
+		}
+		_prime_post_caches( array_keys( $list ), false, true );
+		$rows = array();
+		foreach ( $list as $id => $own ) {
+			$post   = get_post( $id );
+			$title  = $post ? trim( wp_strip_all_tags( $post->post_title ) ) : '';
+			$rows[] = array(
+				'id'        => (int) $id,
+				'title'     => '' !== $title ? $title : __( '(no title)', 'performant-llms-txt' ),
+				'own_title' => $own['title'],
+				'note'      => $own['note'],
+				'deleted'   => ! $post,
+				'reason'    => $post ? Listed::reason( $post ) : '',
+			);
+		}
+		return $rows;
+	}
+
+	/**
+	 * What the Titles and notes form starts with: the page named by `edit` and its override.
+	 *
+	 * @return array{page:string,title:string,note:string}
+	 */
+	public static function edit_values(): array {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- a read-only choice of row.
+		$id   = absint( $_GET['edit'] ?? 0 );
+		$list = Entries::get();
+		if ( ! $id || ! isset( $list[ $id ] ) ) {
+			return array(
+				'page'  => '',
+				'title' => '',
+				'note'  => '',
+			);
+		}
+		return array(
+			'page'  => (string) $id,
+			'title' => $list[ $id ]['title'],
+			'note'  => $list[ $id ]['note'],
+		);
 	}
 }

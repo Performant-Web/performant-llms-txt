@@ -194,4 +194,21 @@ class ChangesTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 4, $ours );
 		$this->assertSame( array(), Settings::value( 'left_out' ) );
 	}
+
+	public function test_deleting_a_page_removes_its_override_within_budget() {
+		$id = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		Settings::update(
+			array(
+				'entries' => array(
+					$id => array(
+						'title' => 'X',
+						'note'  => '',
+					),
+				),
+			)
+		);
+		$queries = $this->queries_of_ours( static fn() => wp_delete_post( $id, true ) );
+		$this->assertSame( array(), Settings::value( 'entries' ) );
+		$this->assertLessThanOrEqual( 4, $queries );
+	}
 }

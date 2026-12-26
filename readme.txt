@@ -31,6 +31,7 @@ A WooCommerce product whose catalog visibility is "Hidden" (hidden from the shop
 * New: when llms.txt is on, it is answered at your home address from the stored file, with 304 and HEAD support.
 * New: when Markdown copies are on, every listed page also answers at its address ending in .md, made as a logged-out visitor sees it.
 * New: reads of llms.txt and the copies by listed AI bots are counted (a time, the bot and what was read; no IP address or user agent).
+* New: the llms.txt tab has a Titles and notes section: give a page its own title and note in llms.txt, for up to 500 pages.
 * New: the llms.txt tab sets the summary, post types and links per section, and leaves pages out of the file.
 * New: the AI bots tab has one tick per listed AI bot, in three groups, with what each operator says and a link to its page. Ticked bots are asked to stay away in robots.txt; it is a request, not a lock.
 * New: `wp performant-llms` has status, build, check, explain, reads and cleanup --network, with exit codes for scripts.
