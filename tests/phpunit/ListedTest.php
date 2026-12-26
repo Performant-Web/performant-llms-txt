@@ -378,12 +378,47 @@ class ListedTest extends WP_UnitTestCase {
 				'post_status' => 'publish',
 			)
 		);
-		$before = get_num_queries();
+		$this->perfllms_sql = array();
+		add_filter( 'query', array( $this, 'record_sql' ) );
 		Listed::batch( 'product', 1 );
-		// The batch query, the term cache, and nothing per post.
-		$this->assertLessThanOrEqual( 3, get_num_queries() - $before );
-		$before = get_num_queries();
+		remove_filter( 'query', array( $this, 'record_sql' ) );
+		// The batch query and one term query for the whole batch, nothing per post.
+		$this->assertCount( 2, $this->perfllms_sql, implode( "\n", $this->perfllms_sql ) );
+		$this->assertCount( 0, $this->matching( '_llms_' ) );
+		$this->perfllms_sql = array();
+		add_filter( 'query', array( $this, 'record_sql' ) );
 		Listed::batch( 'post', 1 );
-		$this->assertLessThanOrEqual( 1, get_num_queries() - $before );
+		remove_filter( 'query', array( $this, 'record_sql' ) );
+		// One batch query: no `_llms_` meta read and no `product_visibility` term read.
+		$this->assertCount( 1, $this->perfllms_sql, implode( "\n", $this->perfllms_sql ) );
+		$this->assertCount( 0, $this->matching( '_llms_' ) );
+		$this->assertCount( 0, $this->matching( 'product_visibility' ) );
+	}
+
+	/**
+	 * SQL seen by record_sql().
+	 *
+	 * @var string[]
+	 */
+	private array $perfllms_sql = array();
+
+	/**
+	 * Records every query.
+	 *
+	 * @param string $sql The query.
+	 */
+	public function record_sql( $sql ) {
+		$this->perfllms_sql[] = $sql;
+		return $sql;
+	}
+
+	/**
+	 * The recorded queries that mention a string.
+	 *
+	 * @param string $needle What to look for.
+	 * @return string[]
+	 */
+	private function matching( string $needle ): array {
+		return array_filter( $this->perfllms_sql, static fn( $sql ) => false !== strpos( $sql, $needle ) );
 	}
 }

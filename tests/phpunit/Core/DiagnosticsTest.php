@@ -66,4 +66,19 @@ class DiagnosticsTest extends WP_UnitTestCase {
 	public function test_an_empty_log_says_so() {
 		$this->assertSame( array( 'No entries' ), Diagnostics::log() );
 	}
+
+	/**
+	 * Runs apart, so the constant stays local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_integrations_field_says_what_is_read() {
+		$this->assertSame( 'none', \Performant\LlmsTxt\Status\Fields::diagnostics()['Integrations'] );
+		define( 'WC_VERSION', '9' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		register_post_type( 'product', array( 'public' => true ) );
+		$this->assertSame( 'woocommerce (detected, value not understood)', \Performant\LlmsTxt\Status\Fields::diagnostics()['Integrations'] );
+		register_taxonomy( 'product_visibility', 'product' );
+		$this->assertSame( 'woocommerce', \Performant\LlmsTxt\Status\Fields::diagnostics()['Integrations'] );
+	}
 }
