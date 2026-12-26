@@ -24,6 +24,7 @@ class SettingsTest extends WP_UnitTestCase {
 				'summary'     => '',
 				'left_out'    => array(),
 				'entries'     => array(),
+				'sections'    => array(),
 				'blocked'     => array(),
 				'keep_data'   => false,
 			),

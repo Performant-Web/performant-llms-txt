@@ -93,6 +93,7 @@ class RestTest extends WP_UnitTestCase {
 				),
 			),
 			'entry-rm' => array( 'DELETE', '/entries/1', array() ),
+			'sections' => array( 'POST', '/sections', array( 'sections' => array() ) ),
 			'settings' => array( 'POST', '/settings', array( 'keep_data' => true ) ),
 			'bots'     => array( 'POST', '/bots', array( 'blocked' => array( 'gptbot' ) ) ),
 		);
@@ -453,5 +454,46 @@ class RestTest extends WP_UnitTestCase {
 		);
 		$this->assertSame( 202, $second->get_status() );
 		$this->assertSame( 1, $second->get_data()['entries'] );
+	}
+
+	public function test_sections_save_answers_202_with_a_file_and_never_requests_the_address() {
+		$requests = 0;
+		add_filter(
+			'pre_http_request',
+			static function ( $pre ) use ( &$requests ) {
+				++$requests;
+				return $pre;
+			}
+		);
+		$sections = array(
+			array(
+				'heading' => 'Elsewhere',
+				'links'   => array(
+					array(
+						'title' => 'Docs',
+						'url'   => 'https://docs.example.org/',
+						'note'  => '',
+					),
+				),
+			),
+		);
+		$this->assertSame( 200, $this->call( 'POST', '/sections', array( 'sections' => $sections ) )->get_status() );
+		$this->with_file();
+		$sections[0]['heading'] = 'Else';
+		$this->assertSame( 202, $this->call( 'POST', '/sections', array( 'sections' => $sections ) )->get_status() );
+		\Performant\LlmsTxt\LlmsTxt\Builder::build();
+		$this->assertSame( 0, $requests );
+	}
+
+	public function test_sections_refusal_is_400_with_the_field() {
+		$bad      = array(
+			array(
+				'heading' => '',
+				'links'   => array(),
+			),
+		);
+		$response = $this->call( 'POST', '/sections', array( 'sections' => $bad ) );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'sections[0].heading', $response->as_error()->get_error_data()['field'] );
 	}
 }

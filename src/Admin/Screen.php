@@ -18,6 +18,7 @@ use Performant\LlmsTxt\Listed;
 use Performant\LlmsTxt\LiveCheck;
 use Performant\LlmsTxt\Reads;
 use Performant\LlmsTxt\Router;
+use Performant\LlmsTxt\Sections;
 use Performant\LlmsTxt\LlmsTxt\Store;
 use Performant\LlmsTxt\Status;
 
@@ -144,6 +145,7 @@ final class Screen {
 			$view['in_way']   = LiveCheck::file_in_way( 'llms.txt' );
 			$view['entries']  = self::entry_rows();
 			$view['edit']     = self::edit_values();
+			$view['sections'] = Sections::get();
 		}
 		if ( 'markdown' === $tab ) {
 			$view['markdown'] = self::markdown_data();

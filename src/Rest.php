@@ -83,6 +83,17 @@ final class Rest {
 				),
 			)
 		);
+		Base::route(
+			'sections',
+			'POST',
+			array( self::class, 'save_sections' ),
+			array(
+				'sections' => array(
+					'type'     => 'array',
+					'required' => true,
+				),
+			)
+		);
 		Base::route( 'entries/(?P<id>\d+)', 'DELETE', array( self::class, 'remove_entry' ) );
 		Base::route(
 			'bots',
@@ -312,6 +323,21 @@ final class Rest {
 			return $result;
 		}
 		return self::answer( array( 'entries' => count( $result ) ), true );
+	}
+
+	/**
+	 * POST /sections: replaces the whole list of hand-written sections (SPEC F11).
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function save_sections( WP_REST_Request $request ) {
+		$before = Sections::get();
+		$result = Sections::save( $request['sections'] );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return self::answer( array( 'sections' => $result ), $before !== $result );
 	}
 
 	/**

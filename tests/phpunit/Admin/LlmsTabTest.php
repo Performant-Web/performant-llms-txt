@@ -120,4 +120,38 @@ class LlmsTabTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 8, count( $wpdb->queries ) );
 		$this->assertSame( 500, substr_count( $html, 'Not in the file now: Not published' ) );
 	}
+
+	public function test_extra_sections_warning_and_empty_state() {
+		$html = $this->render();
+		$this->assertStringContainsString( 'Everything here becomes public in llms.txt. Only add addresses anyone can open. The plugin does not visit them.', $html );
+		$this->assertStringContainsString( 'No extra sections. Add one', $html );
+	}
+
+	public function test_five_sections_of_fifty_links_stay_in_the_query_budget() {
+		global $wpdb;
+		if ( ! defined( 'SAVEQUERIES' ) ) {
+			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own switch.
+		}
+		$links = array();
+		for ( $i = 1; $i <= 50; $i++ ) {
+			$links[] = array(
+				'title' => 'L' . $i,
+				'url'   => 'https://a.example.org/' . $i,
+				'note'  => '',
+			);
+		}
+		$sections = array();
+		for ( $i = 1; $i <= 5; $i++ ) {
+			$sections[] = array(
+				'heading' => 'S' . $i,
+				'links'   => $links,
+			);
+		}
+		$this->assertIsArray( Settings::update( array( 'sections' => $sections ) ) );
+		$wpdb->queries = array();
+		$html          = $this->render();
+		$this->assertNotEmpty( $wpdb->queries );
+		$this->assertLessThanOrEqual( 8, count( $wpdb->queries ) );
+		$this->assertSame( 250, substr_count( $html, 'name="link-url"' ) - 2 );
+	}
 }

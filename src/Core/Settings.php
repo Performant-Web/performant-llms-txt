@@ -9,6 +9,7 @@ namespace Performant\LlmsTxt\Core;
 
 use Performant\LlmsTxt\Bots;
 use Performant\LlmsTxt\Entries;
+use Performant\LlmsTxt\Sections;
 use WP_Error;
 
 /**
@@ -33,6 +34,7 @@ final class Settings {
 			'summary'     => '',
 			'left_out'    => array(),
 			'entries'     => array(),
+			'sections'    => array(),
 			'blocked'     => array(),
 			'keep_data'   => false,
 		);
@@ -141,6 +143,8 @@ final class Settings {
 				return self::validate_left_out( $raw );
 			case 'entries':
 				return Entries::sanitize( $raw );
+			case 'sections':
+				return Sections::sanitize( $raw );
 			case 'blocked':
 				return self::validate_blocked( $raw );
 			case 'keep_data':

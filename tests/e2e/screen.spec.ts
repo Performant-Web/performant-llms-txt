@@ -112,7 +112,7 @@ test.describe( 'Screen', () => {
 					}, { timeout: 90_000, intervals: [ 3_000 ] } )
 					.toBe( true );
 
-			await page.getByLabel( 'Page address or ID' ).fill( created.link );
+			await page.locator( '#perfllms-left-out-page' ).fill( created.link );
 			await page.getByRole( 'button', { name: 'Leave out' } ).click();
 			await expect( page.getByText( 'ID ' + created.id ) ).toBeVisible( { timeout: 60_000 } );
 			await fileUntil( ( text ) => ! text.includes( title ) );
@@ -120,7 +120,7 @@ test.describe( 'Screen', () => {
 			await page.getByRole( 'button', { name: 'Put back' } ).click();
 			await expect( page.getByText( 'No page is left out.' ) ).toBeVisible( { timeout: 60_000 } );
 
-			await page.getByLabel( 'Page address or ID' ).fill( 'http://localhost:8888/not-a-page-here' );
+			await page.locator( '#perfllms-left-out-page' ).fill( 'http://localhost:8888/not-a-page-here' );
 			await page.getByRole( 'button', { name: 'Leave out' } ).click();
 			await expect( page.getByText( 'No page was found for that address or ID.' ) ).toBeVisible();
 

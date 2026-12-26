@@ -39,7 +39,7 @@ test.describe( 'Titles and notes', () => {
 
 			await page.getByLabel( 'Page address or ID' ).last().fill( String( created.id ) );
 			await page.getByLabel( 'Title', { exact: true } ).fill( mine );
-			await page.getByRole( 'button', { name: 'Save', exact: true } ).click();
+			await page.getByRole( 'button', { name: 'Save', exact: true } ).first().click();
 			await expect( page.getByText( 'ID ' + created.id ) ).toBeVisible( { timeout: 60_000 } );
 			await fileUntil( ( text ) => text.includes( `[${ mine }]` ) && ! text.includes( `[${ own }]` ) );
 
