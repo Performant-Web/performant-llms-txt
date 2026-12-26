@@ -197,6 +197,26 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'A bot is recognised by the name it sends', $html );
 	}
 
+	public function test_reads_tab_has_the_full_column_last_and_shows_full_only_rows() {
+		global $wpdb;
+		Lifecycle::ensure_table();
+		$wpdb->insert( // phpcs:ignore WordPress.DB
+			$wpdb->prefix . 'perfllms_reads',
+			array(
+				'read_at'   => gmdate( 'Y-m-d H:i:s' ),
+				'bot'       => 'gptbot',
+				'kind'      => 'full',
+				'object_id' => 0,
+				'status'    => 200,
+			)
+		);
+		$html = $this->render_reads();
+		// Only the By bot table: Most-read copies lists md reads, and there are none here.
+		$this->assertSame( 1, substr_count( $html, '<table' ) );
+		$this->assertStringNotContainsString( 'No listed AI bot has read', $html );
+		$this->assertMatchesRegularExpression( '/<th scope="col">Last read<\/th>\s*<th scope="col">llms-full\.txt reads<\/th>/', $html );
+	}
+
 	public function test_reads_tab_with_10500_rows_stays_in_the_query_budget() {
 		global $wpdb;
 		if ( ! defined( 'SAVEQUERIES' ) ) {

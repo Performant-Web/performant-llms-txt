@@ -40,6 +40,7 @@ A WooCommerce product whose catalog visibility is "Hidden" (hidden from the shop
 * New: the AI bots tab has one tick per listed AI bot, in three groups, with what each operator says and a link to its page. Ticked bots are asked to stay away in robots.txt; it is a request, not a lock.
 * New: `wp performant-llms` has status, build, check, explain, reads and cleanup --network, with exit codes for scripts.
 * New: the Reads tab shows which listed AI bots read llms.txt and the copies in the last 7 or 30 days.
+* New: the Reads tab and `wp performant-llms reads` count the reads of llms-full.txt by each listed AI bot, in a last column.
 * New: pages that Yoast SEO or Rank Math mark noindex are left out, and their descriptions are used in llms.txt (a plain % sign in a description is kept).
 * New: noindex and descriptions are also read from SEOPress and All in One SEO, per page and per post type.
 * New: WooCommerce products hidden from the catalog and LifterLMS lessons that are not free are left out of llms.txt and the copies (reasons `catalog` and `restricted` in `wp performant-llms explain`).

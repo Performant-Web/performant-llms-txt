@@ -16,7 +16,7 @@ $perfllms_periods = array(
 );
 $perfllms_any     = false;
 foreach ( $view['by_bot'] as $perfllms_row ) {
-	$perfllms_any = $perfllms_any || $perfllms_row['llms_reads'] + $perfllms_row['copy_reads'] > 0;
+	$perfllms_any = $perfllms_any || $perfllms_row['llms_reads'] + $perfllms_row['copy_reads'] + $perfllms_row['full_reads'] > 0;
 }
 $perfllms_when = static function ( ?int $time ): string {
 	return null === $time ? '—' : (string) wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $time );
@@ -45,6 +45,7 @@ $perfllms_when = static function ( ?int $time ): string {
 				<th scope="col"><?php esc_html_e( 'llms.txt reads', 'performant-llms-txt' ); ?></th>
 				<th scope="col"><?php esc_html_e( 'Copy reads', 'performant-llms-txt' ); ?></th>
 				<th scope="col"><?php esc_html_e( 'Last read', 'performant-llms-txt' ); ?></th>
+				<th scope="col"><?php esc_html_e( 'llms-full.txt reads', 'performant-llms-txt' ); ?></th>
 			</tr>
 		</thead>
 		<tbody>
@@ -56,6 +57,7 @@ $perfllms_when = static function ( ?int $time ): string {
 				<td><?php echo esc_html( number_format_i18n( $perfllms_row['llms_reads'] ) ); ?></td>
 				<td><?php echo esc_html( number_format_i18n( $perfllms_row['copy_reads'] ) ); ?></td>
 				<td><?php echo esc_html( $perfllms_when( $perfllms_row['last_read'] ) ); ?></td>
+				<td><?php echo esc_html( number_format_i18n( $perfllms_row['full_reads'] ) ); ?></td>
 			</tr>
 		<?php endforeach; ?>
 		</tbody>

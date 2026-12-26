@@ -132,7 +132,7 @@ class CliTest extends WP_UnitTestCase {
 		perfllms_lab_seed_reads();
 		$rows = Cli::reads_rows( 7 );
 		$this->assertCount( 15, $rows );
-		$keys = array( 'bot', 'operator', 'group', 'llms_reads', 'copy_reads', 'last_read' );
+		$keys = array( 'bot', 'operator', 'group', 'llms_reads', 'copy_reads', 'last_read', 'full_reads' );
 		foreach ( $rows as $row ) {
 			$this->assertSame( $keys, array_keys( $row ) );
 		}

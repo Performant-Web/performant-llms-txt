@@ -148,7 +148,8 @@ final class Cli {
 		\WP_CLI::success( sprintf( 'Cleaned %d sites.', Lifecycle::cleanup_network() ) );
 	}
 
-	private const READS_COLUMNS = array( 'bot', 'operator', 'group', 'llms_reads', 'copy_reads', 'last_read' );
+	// The last column is llms-full.txt reads (SPEC F12): added after the six of F8, which keep their order.
+	private const READS_COLUMNS = array( 'bot', 'operator', 'group', 'llms_reads', 'copy_reads', 'last_read', 'full_reads' );
 
 	/**
 	 * A format if it is one of the allowed, else null.
@@ -237,6 +238,7 @@ final class Cli {
 				'llms_reads' => $row['llms_reads'],
 				'copy_reads' => $row['copy_reads'],
 				'last_read'  => $row['last_read'] ? gmdate( 'c', (int) $row['last_read'] ) : '',
+				'full_reads' => $row['full_reads'],
 			);
 		}
 		return $rows;
