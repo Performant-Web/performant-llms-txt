@@ -94,6 +94,20 @@ final class Rest {
 				),
 			)
 		);
+		Base::route(
+			'archives',
+			'POST',
+			array( self::class, 'save_archives' ),
+			array(
+				'on'           => array( 'type' => 'boolean' ),
+				'taxonomies'   => array(
+					'type'  => 'array',
+					'items' => array( 'type' => 'string' ),
+				),
+				'per_taxonomy' => array( 'type' => 'integer' ),
+				'posts_page'   => array( 'type' => 'boolean' ),
+			)
+		);
 		Base::route( 'entries/(?P<id>\d+)', 'DELETE', array( self::class, 'remove_entry' ) );
 		Base::route(
 			'bots',
@@ -338,6 +352,32 @@ final class Rest {
 			return $result;
 		}
 		return self::answer( array( 'sections' => $result ), $before !== $result );
+	}
+
+	/**
+	 * POST /archives: the term archives and the posts page in llms.txt (SPEC F13). Missing keys keep their stored value.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function save_archives( WP_REST_Request $request ) {
+		$before = Archives::get();
+		$value  = $before;
+		foreach ( array_keys( $before ) as $key ) {
+			if ( null !== $request[ $key ] ) {
+				$value[ $key ] = $request[ $key ];
+			}
+		}
+		$bad = Archives::not_public( (array) $value['taxonomies'] );
+		if ( null !== $bad ) {
+			/* translators: %s: a taxonomy name. */
+			return new WP_Error( 'perfllms_invalid', sprintf( __( '%s is not a public taxonomy.', 'performant-llms-txt' ), $bad ), array( 'status' => 400 ) );
+		}
+		$saved = Settings::update( array( 'archives' => $value ) );
+		if ( is_wp_error( $saved ) ) {
+			return $saved;
+		}
+		return self::answer( array( 'archives' => $saved['archives'] ), $before !== $saved['archives'] );
 	}
 
 	/**

@@ -8,6 +8,7 @@
 namespace Performant\LlmsTxt;
 
 use Performant\LlmsTxt\Core\Settings;
+use Performant\LlmsTxt\Core\State;
 use Performant\LlmsTxt\LlmsTxt\Store;
 use WP_Post;
 
@@ -26,6 +27,47 @@ final class Changes {
 		add_action( 'update_option_blogname', array( self::class, 'flag' ) );
 		add_action( 'update_option_blogdescription', array( self::class, 'flag' ) );
 		add_action( 'update_option_permalink_structure', array( self::class, 'flag' ) );
+		add_action( 'created_term', array( self::class, 'term' ), 10, 3 );
+		add_action( 'edited_term', array( self::class, 'term' ), 10, 3 );
+		add_action( 'delete_term', array( self::class, 'term' ), 10, 3 );
+		add_action( 'update_option_page_for_posts', array( self::class, 'posts_page' ) );
+	}
+
+	/**
+	 * A term of a ticked taxonomy changed (SPEC F13). Two queries at most: the options in one read, then one write.
+	 *
+	 * @param int    $term_id  The term.
+	 * @param int    $tt_id    Its term-taxonomy ID.
+	 * @param string $taxonomy The taxonomy.
+	 */
+	public static function term( $term_id, $tt_id = 0, $taxonomy = '' ): void {
+		unset( $term_id, $tt_id );
+		self::flag_archives( static fn( array $setting ): bool => in_array( (string) $taxonomy, $setting['taxonomies'], true ) );
+	}
+
+	/**
+	 * The posts page changed (SPEC F13).
+	 */
+	public static function posts_page(): void {
+		self::flag_archives( static fn( array $setting ): bool => $setting['posts_page'] );
+	}
+
+	/**
+	 * Flag the file when llms.txt and the archives are on and the setting says this change matters.
+	 *
+	 * @param callable $matters Gets the archives setting; true when the change is listed.
+	 */
+	private static function flag_archives( callable $matters ): void {
+		if ( '1' !== (string) get_option( 'perfllms_llms_on' ) ) {
+			return;
+		}
+		if ( function_exists( 'wp_prime_option_caches' ) ) {
+			wp_prime_option_caches( array( Settings::OPTION, State::OPTION ) );
+		}
+		$setting = Archives::get();
+		if ( $setting['on'] && $matters( $setting ) ) {
+			Store::flag_stale();
+		}
 	}
 
 	/**

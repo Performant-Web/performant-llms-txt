@@ -25,6 +25,12 @@ class SettingsTest extends WP_UnitTestCase {
 				'left_out'    => array(),
 				'entries'     => array(),
 				'sections'    => array(),
+				'archives'    => array(
+					'on'           => false,
+					'taxonomies'   => array(),
+					'per_taxonomy' => 50,
+					'posts_page'   => false,
+				),
 				'blocked'     => array(),
 				'keep_data'   => false,
 			),
