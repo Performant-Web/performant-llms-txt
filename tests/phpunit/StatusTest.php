@@ -26,6 +26,7 @@ class StatusTest extends WP_UnitTestCase {
 		delete_option( 'perfllms_llms_on' );
 		delete_option( 'perfllms_md_on' );
 		remove_all_filters( 'perfllms_max_links' );
+		update_option( 'perfllms_full_on', '0' );
 	}
 
 	public function test_fresh_state_is_grey() {
@@ -415,5 +416,30 @@ class StatusTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( 'cap', Status::header()['key'] );
+	}
+
+	public function test_full_on_with_plain_permalinks_is_amber() {
+		$this->set_permalink_structure( '' );
+		update_option( 'perfllms_full_on', '1' );
+		$line = Status::header();
+		$this->assertSame( 'amber', $line['colour'] );
+		$this->assertSame( 'llms-full.txt needs permalinks other than Plain.', $line['text'] );
+		$this->assertSame( 'Settings → Permalinks: choose any structure other than Plain', $line['fix'] );
+		$this->assertSame( 'full_plain', $line['key'] );
+	}
+
+	public function test_full_on_and_built_is_a_green_sentence() {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'perfllms_full_on', '1' );
+		Store::replace_full(
+			array(
+				'body'  => "# A\n",
+				'pages' => 3,
+			)
+		);
+		$line = Status::header();
+		$this->assertSame( 'green', $line['colour'] );
+		$this->assertSame( 'live', $line['key'] );
+		$this->assertSame( 'llms-full.txt is published with 3 pages, built ' . wp_date( (string) get_option( 'date_format' ), time() ) . '.', $line['text'] );
 	}
 }

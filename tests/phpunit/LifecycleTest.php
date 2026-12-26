@@ -240,4 +240,19 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertSame( array(), Settings::value( 'blocked' ) );
 		$this->assertNull( State::value( 'live' ) );
 	}
+
+	public function test_reactivation_with_full_on_holds_the_full_text_and_flags_the_file() {
+		update_option( 'perfllms_llms_on', '0' );
+		update_option( 'perfllms_md_on', '0' );
+		update_option( 'perfllms_full_on', '1' );
+		Store::replace_full( array( 'body' => '# Full' ) );
+		Store::clear_stale();
+		Lifecycle::activate();
+		$this->assertTrue( Store::get_full()['full_held'] );
+		$this->assertTrue( Store::is_stale() );
+		$this->assertNotFalse( wp_next_scheduled( 'perfllms_refresh' ) );
+		wp_clear_scheduled_hook( 'perfllms_refresh' );
+		delete_option( Store::FULL_OPTION );
+		update_option( 'perfllms_full_on', '0' );
+	}
 }

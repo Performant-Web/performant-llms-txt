@@ -194,6 +194,7 @@ class LlmsTabTest extends WP_UnitTestCase {
 		if ( ! defined( 'SAVEQUERIES' ) ) {
 			define( 'SAVEQUERIES', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- WordPress's own switch.
 		}
+		update_option( 'perfllms_full_on', '1' );
 		Store::replace_full(
 			array(
 				'body'  => str_repeat( str_repeat( 'x', 99 ) . "\n", 10486 ),
