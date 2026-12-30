@@ -8,6 +8,7 @@
 namespace Performant\LlmsTxt\SeoPlugins;
 
 use WP_Post;
+use WP_Term;
 
 /**
  * Reads SEOPress's and AIOSEO's stored values; calls none of their code.
@@ -62,6 +63,15 @@ final class Others {
 	}
 
 	/**
+	 * Whether SEOPress or AIOSEO marks the term, or its whole taxonomy, noindex (F13, §15.9).
+	 *
+	 * @param WP_Term $term The term.
+	 */
+	public static function term_noindex( WP_Term $term ): bool {
+		return ( self::seopress() && self::seopress_term_noindex( $term ) ) || ( self::aioseo() && self::aioseo_term_noindex( $term ) );
+	}
+
+	/**
 	 * The post's own description: SEOPress's, then AIOSEO's; '' when none is usable.
 	 *
 	 * @param WP_Post $post The post.
@@ -111,6 +121,39 @@ final class Others {
 		$option = get_option( 'seopress_titles_option_name' );
 		$type   = is_array( $option ) ? ( $option['seopress_titles_single_titles'][ $post->post_type ] ?? null ) : null;
 		return is_array( $type ) && ! empty( $type['noindex'] );
+	}
+
+	/**
+	 * SEOPress: term meta `yes`, else the taxonomy's `noindex` in the titles option.
+	 *
+	 * @param WP_Term $term The term.
+	 */
+	private static function seopress_term_noindex( WP_Term $term ): bool {
+		if ( 'yes' === get_term_meta( $term->term_id, '_seopress_robots_index', true ) ) {
+			return true;
+		}
+		$option = get_option( 'seopress_titles_option_name' );
+		$tax    = is_array( $option ) ? ( $option['seopress_titles_tax_titles'][ $term->taxonomy ] ?? null ) : null;
+		return is_array( $tax ) && ! empty( $tax['noindex'] );
+	}
+
+	/**
+	 * AIOSEO (free has no per-term store): the taxonomy's settings, hidden or robots meta noindex.
+	 *
+	 * @param WP_Term $term The term.
+	 */
+	private static function aioseo_term_noindex( WP_Term $term ): bool {
+		$option = get_option( 'aioseo_options_dynamic' );
+		$option = is_string( $option ) ? json_decode( $option, true ) : null;
+		$tax    = is_array( $option ) ? ( $option['searchAppearance']['taxonomies'][ $term->taxonomy ] ?? null ) : null;
+		if ( ! is_array( $tax ) ) {
+			return false;
+		}
+		if ( isset( $tax['show'] ) && false === $tax['show'] ) {
+			return true;
+		}
+		$meta = $tax['advanced']['robotsMeta'] ?? null;
+		return is_array( $meta ) && empty( $meta['default'] ) && ! empty( $meta['noindex'] );
 	}
 
 	/**

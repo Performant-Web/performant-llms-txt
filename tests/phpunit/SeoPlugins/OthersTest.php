@@ -146,4 +146,52 @@ class OthersTest extends WP_UnitTestCase {
 		$this->assertFalse( Others::noindex( $post ) );
 		$this->assertSame( '', Others::description( $post ) );
 	}
+
+	private function term(): \WP_Term {
+		return get_term( self::factory()->term->create( array( 'taxonomy' => 'category' ) ) );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_seopress_term() {
+		define( 'SEOPRESS_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$term = $this->term();
+		$this->assertFalse( Others::term_noindex( $term ) );
+		update_term_meta( $term->term_id, '_seopress_robots_index', 'yes' );
+		$this->assertTrue( Others::term_noindex( $term ) );
+		delete_term_meta( $term->term_id, '_seopress_robots_index' );
+		update_option( 'seopress_titles_option_name', array( 'seopress_titles_tax_titles' => array( 'category' => array( 'noindex' => '1' ) ) ) );
+		$this->assertTrue( Others::term_noindex( $term ) );
+		update_option( 'seopress_titles_option_name', 'garbage' );
+		$this->assertFalse( Others::term_noindex( $term ) );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_aioseo_term() {
+		define( 'AIOSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$term = $this->term();
+		$this->assertFalse( Others::term_noindex( $term ) );
+		$robots = static fn( bool $is_default ) => array(
+			'default' => $is_default,
+			'noindex' => true,
+		);
+		$set    = static fn( array $tax ) => update_option( 'aioseo_options_dynamic', wp_json_encode( array( 'searchAppearance' => array( 'taxonomies' => array( 'category' => $tax ) ) ) ) );
+		$set( array( 'advanced' => array( 'robotsMeta' => $robots( false ) ) ) );
+		$this->assertTrue( Others::term_noindex( $term ) );
+		$set( array( 'advanced' => array( 'robotsMeta' => $robots( true ) ) ) );
+		$this->assertFalse( Others::term_noindex( $term ) );
+		$set( array( 'show' => false ) );
+		$this->assertTrue( Others::term_noindex( $term ) );
+		update_option( 'aioseo_options_dynamic', '{not json' );
+		$this->assertFalse( Others::term_noindex( $term ) );
+	}
 }
