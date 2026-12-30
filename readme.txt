@@ -1,4 +1,5 @@
 === Performant LLMs.txt ===
+Contributors: performantweb
 Tags: llms.txt, ai crawlers, robots.txt, markdown, ai search
 Requires at least: 6.8
 Tested up to: 7.2
