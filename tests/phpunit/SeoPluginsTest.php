@@ -253,4 +253,70 @@ class SeoPluginsTest extends WP_UnitTestCase {
 		define( 'AIOSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
 		$this->assertSame( 'yoast, aioseo', SeoPlugins::detected() );
 	}
+
+	private function term( string $taxonomy = 'category' ): \WP_Term {
+		return get_term( self::factory()->term->create( array( 'taxonomy' => $taxonomy ) ) );
+	}
+
+	public function test_term_none_active_no_query() {
+		$term = $this->term();
+		update_option( 'wpseo_taxonomy_meta', array( 'category' => array( $term->term_id => array( 'wpseo_noindex' => 'noindex' ) ) ) );
+		$count = 0;
+		$tally = static function ( $sql ) use ( &$count ) {
+			++$count;
+			return $sql;
+		};
+		add_filter( 'query', $tally );
+		$this->assertFalse( SeoPlugins::term_noindex( $term ) );
+		remove_filter( 'query', $tally );
+		$this->assertSame( 0, $count );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_term_yoast() {
+		define( 'WPSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$term = $this->term();
+		$this->assertFalse( SeoPlugins::term_noindex( $term ) );
+		update_option( 'wpseo_taxonomy_meta', array( 'category' => array( $term->term_id => array( 'wpseo_noindex' => 'noindex' ) ) ) );
+		$this->assertTrue( SeoPlugins::term_noindex( $term ) );
+		update_option( 'wpseo_taxonomy_meta', array( 'category' => array( $term->term_id => array( 'wpseo_noindex' => 'default' ) ) ) );
+		update_option( 'wpseo_titles', array( 'noindex-tax-category' => true ) );
+		$this->assertTrue( SeoPlugins::term_noindex( $term ) );
+		update_option( 'wpseo_taxonomy_meta', array( 'category' => array( $term->term_id => array( 'wpseo_noindex' => 'index' ) ) ) );
+		$this->assertFalse( SeoPlugins::term_noindex( $term ) );
+		update_option( 'wpseo_taxonomy_meta', 'garbage' );
+		$this->assertTrue( SeoPlugins::term_noindex( $term ) );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_term_rank_math() {
+		define( 'RANK_MATH_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$term = $this->term();
+		$this->assertFalse( SeoPlugins::term_noindex( $term ) );
+		update_term_meta( $term->term_id, 'rank_math_robots', array( 'noindex' ) );
+		$this->assertTrue( SeoPlugins::term_noindex( $term ) );
+		update_term_meta( $term->term_id, 'rank_math_robots', array( 'index' ) );
+		update_option(
+			'rank-math-options-titles',
+			array(
+				'tax_category_custom_robots' => 'on',
+				'tax_category_robots'        => array( 'noindex' ),
+			)
+		);
+		$this->assertFalse( SeoPlugins::term_noindex( $term ) );
+		delete_term_meta( $term->term_id, 'rank_math_robots' );
+		$this->assertTrue( SeoPlugins::term_noindex( $term ) );
+		update_option( 'rank-math-options-titles', 'garbage' );
+		$this->assertFalse( SeoPlugins::term_noindex( $term ) );
+	}
 }

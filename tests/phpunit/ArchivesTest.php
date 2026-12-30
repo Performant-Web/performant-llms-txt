@@ -159,4 +159,71 @@ class ArchivesTest extends WP_UnitTestCase {
 		$this->assertWPError( Archives::sanitize( array( 'per_taxonomy' => 201 ) ) );
 		$this->assertIsArray( Archives::sanitize( array( 'per_taxonomy' => 200 ) ) );
 	}
+
+	public function test_inactive_plugins_leave_the_file_as_it_was() {
+		$hidden = $this->term_with_posts( 'Hidden', 3 );
+		$this->term_with_posts( 'News', 4 );
+		update_option( 'wpseo_taxonomy_meta', array( 'category' => array( $hidden => array( 'wpseo_noindex' => 'noindex' ) ) ) );
+		$this->on();
+		$this->assertStringContainsString( '[Hidden]', $this->file() );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_noindex_terms_are_left_out_and_the_filter_cannot_bring_them_back() {
+		define( 'WPSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		$hidden = $this->term_with_posts( 'Hidden', 3 );
+		$this->term_with_posts( 'News', 4 );
+		update_option( 'wpseo_taxonomy_meta', array( 'category' => array( $hidden => array( 'wpseo_noindex' => 'noindex' ) ) ) );
+		$this->on();
+		$body = $this->file();
+		$this->assertStringContainsString( '[News]', $body );
+		$this->assertStringNotContainsString( '[Hidden]', $body );
+		add_filter( 'perfllms_is_listed_term', '__return_true' );
+		$this->assertStringNotContainsString( '[Hidden]', $this->file() );
+	}
+
+	/**
+	 * Runs apart, so the constants stay local.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_term_noindex_adds_no_query_per_term() {
+		define( 'WPSEO_VERSION', '1' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+		for ( $i = 0; $i < 50; $i++ ) {
+			$this->term_with_posts( 'T' . $i, 1 );
+		}
+		$this->on( array( 'per_taxonomy' => 50 ) );
+		$with = $this->count_build_queries();
+		$meta = array();
+		foreach ( get_terms(
+			array(
+				'taxonomy'   => 'category',
+				'fields'     => 'ids',
+				'hide_empty' => false,
+			)
+		) as $id ) {
+			$meta[ $id ] = array( 'wpseo_noindex' => 'index' );
+		}
+		update_option( 'wpseo_taxonomy_meta', array( 'category' => $meta ) );
+		update_option( 'wpseo_titles', array( 'noindex-tax-category' => false ) );
+		$this->assertLessThanOrEqual( $with + 2, $this->count_build_queries() );
+	}
+
+	private function count_build_queries(): int {
+		$count = 0;
+		$tally = static function ( $sql ) use ( &$count ) {
+			++$count;
+			return $sql;
+		};
+		add_filter( 'query', $tally );
+		$this->file();
+		remove_filter( 'query', $tally );
+		return $count;
+	}
 }

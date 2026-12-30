@@ -199,7 +199,7 @@ final class Archives {
 		$terms = array();
 		foreach ( $ids as $id ) {
 			$term = get_term( $id, $taxonomy );
-			if ( $term instanceof WP_Term && apply_filters( 'perfllms_is_listed_term', true, $term ) ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
+			if ( $term instanceof WP_Term && ! SeoPlugins::term_noindex( $term ) && apply_filters( 'perfllms_is_listed_term', true, $term ) ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals
 				$terms[] = $term;
 			}
 		}
