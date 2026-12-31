@@ -183,6 +183,9 @@ final class Cli {
 		);
 		$rows  = array();
 		foreach ( LiveCheck::states() as $key => $state ) {
+			if ( 'full' === $key ) {
+				continue; // The llms-full.txt row comes with its own issue.
+			}
 			$rows[] = array(
 				'feature' => $names[ $key ] ?? $key,
 				'on'      => 'off' === $state['state'] ? 'no' : 'yes',

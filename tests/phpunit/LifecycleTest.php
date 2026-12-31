@@ -250,6 +250,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		Lifecycle::activate();
 		$this->assertTrue( Store::get_full()['full_held'] );
 		$this->assertTrue( Store::is_stale() );
+		$this->assertSame( 'unchecked', LiveCheck::stored( 'full' )['state'] );
 		$this->assertNotFalse( wp_next_scheduled( 'perfllms_refresh' ) );
 		wp_clear_scheduled_hook( 'perfllms_refresh' );
 		delete_option( Store::FULL_OPTION );

@@ -349,4 +349,90 @@ class LiveCheckTest extends WP_UnitTestCase {
 		delete_option( State::OPTION );
 		$this->assertSame( 'unchecked', LiveCheck::states()['robots']['state'] );
 	}
+
+	/**
+	 * Answers /llms-full.txt (and nothing else) with a stub, recording every URL asked.
+	 *
+	 * @param mixed $answer A response array or a WP_Error.
+	 * @param array $seen   Filled with URLs.
+	 */
+	private function run_full( $answer, array &$seen = array() ): array {
+		update_option( 'perfllms_full_on', '1' );
+		remove_all_filters( 'pre_http_request' );
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args, $url ) use ( $answer, &$seen ) {
+				$seen[] = $url;
+				return str_ends_with( $url, '/llms-full.txt' ) ? $answer : new \WP_Error( 'stub', 'other' );
+			},
+			10,
+			3
+		);
+		return LiveCheck::run()['full'];
+	}
+
+	private static function reply( int $code, array $headers = array() ): array {
+		return array(
+			'headers'  => $headers,
+			'body'     => '',
+			'response' => array(
+				'code'    => $code,
+				'message' => '',
+			),
+			'cookies'  => array(),
+			'filename' => null,
+		);
+	}
+
+	public function test_full_is_the_fourth_request_when_everything_is_on() {
+		update_option( 'perfllms_md_on', '1' );
+		self::factory()->post->create( array( 'post_title' => 'Listed one' ) );
+		Settings::update( array( 'blocked' => array( 'gptbot' ) ) );
+		$seen = array();
+		$this->run_full( self::reply( 200, array( 'x-performant-llms' => 'full' ) ), $seen );
+		$this->assertCount( 4, $seen );
+		$this->assertSame( home_url( '/llms.txt' ), $seen[0] );
+		$this->assertSame( '.md', substr( $seen[1], -3 ) );
+		$this->assertSame( '/robots.txt', substr( $seen[2], -11 ) );
+		$this->assertSame( home_url( '/llms-full.txt' ), $seen[3] );
+		$this->assertCount( 4, Events::recent() );
+	}
+
+	public function test_full_off_or_preview_and_plain_make_no_full_request() {
+		foreach ( array( '0' ) as $value ) {
+			update_option( 'perfllms_full_on', $value );
+			$seen = array();
+			$this->run_with( 'live', $seen );
+			$this->assertCount( 1, $seen );
+			$this->assertSame( 'off', LiveCheck::states()['full']['state'] );
+		}
+		$this->set_permalink_structure( '' );
+		$seen = array();
+		$this->assertSame( 'plain', $this->run_full( self::reply( 200 ), $seen )['state'] );
+		$this->assertCount( 0, $seen );
+	}
+
+	public function test_full_states_follow_the_answer() {
+		$cases = array(
+			array( self::reply( 200, array( 'x-performant-llms' => 'full' ) ), 'live' ),
+			array( self::reply( 200, array( 'x-performant-llms' => 'llms' ) ), 'other' ),
+			array( self::reply( 200 ), 'other' ),
+			array( self::reply( 404 ), 'not_found' ),
+			array( new \WP_Error( 'x', 'cURL error 28' ), 'failed' ),
+			array( self::reply( 401 ), 'failed' ),
+		);
+		foreach ( $cases as $case ) {
+			$this->assertSame( $case[1], $this->run_full( $case[0] )['state'] );
+		}
+		$this->assertSame( '404', $this->run_full( self::reply( 404 ) )['detail'] );
+	}
+
+	public function test_a_full_file_in_the_way_is_reported() {
+		perfllms_lab_file( 'llms-full.txt', true );
+		$full = $this->run_full( self::reply( 200 ) );
+		perfllms_lab_file( 'llms-full.txt', false );
+		$this->assertSame( 'file', $full['state'] );
+		$this->assertStringContainsString( 'llms-full.txt', $full['detail'] );
+		$this->assertStringContainsString( 'llms-full.txt feature', $full['fix'] );
+	}
 }

@@ -16,7 +16,7 @@ use Performant\LlmsTxt\Robots\Rules;
  */
 final class LiveCheck {
 
-	public const FEATURES = array( 'llms', 'md', 'robots' );
+	public const FEATURES = array( 'llms', 'md', 'robots', 'full' );
 
 	/**
 	 * Set a feature's stored state to `unchecked`.
@@ -68,6 +68,9 @@ final class LiveCheck {
 		if ( null === self::computed( 'robots' ) ) {
 			self::check( 'robots', RobotsCheck::url() );
 		}
+		if ( null === self::computed( 'full' ) ) {
+			self::check( 'full', home_url( '/llms-full.txt' ) );
+		}
 		return self::build_states( $copy );
 	}
 
@@ -117,8 +120,12 @@ final class LiveCheck {
 		if ( 200 === $code && wp_remote_retrieve_header( $response, 'x-performant-llms' ) === $feature ) {
 			return array( 'live', '' );
 		}
-		// A file named llms.txt only concerns llms.txt; a copy's address ends in .md and cannot be one.
-		$file = 'llms' === $feature ? self::file_in_way( 'llms.txt' ) : null;
+		// A copy's address ends in .md and cannot be a file in the way.
+		$names = array(
+			'llms' => 'llms.txt',
+			'full' => 'llms-full.txt',
+		);
+		$file  = isset( $names[ $feature ] ) ? self::file_in_way( $names[ $feature ] ) : null;
 		if ( $file ) {
 			return array( 'file', $file['path'] . ', ' . wp_date( (string) get_option( 'date_format' ), $file['modified'] ) );
 		}
@@ -148,6 +155,9 @@ final class LiveCheck {
 			return 'off';
 		}
 		if ( 'md' === $feature && '1' !== (string) get_option( 'perfllms_md_on' ) ) {
+			return 'off';
+		}
+		if ( 'full' === $feature && '1' !== (string) get_option( 'perfllms_full_on' ) ) {
 			return 'off';
 		}
 		if ( 'robots' === $feature ) {
@@ -249,6 +259,9 @@ final class LiveCheck {
 				/* translators: %s: the error or status code. */
 				return sprintf( __( 'This site could not reach itself: %s. See Site Health → Status → loopback requests.', 'performant-llms-txt' ), $detail );
 			case 'file':
+				if ( 'full' === $feature ) {
+					return __( "The web server answers with that file and never asks WordPress. Delete or rename it, or switch off the llms-full.txt feature of the plugin that wrote it. This plugin does not change files it didn't make.", 'performant-llms-txt' );
+				}
 				return __( "The web server answers with that file and never asks WordPress. Delete or rename it, or switch off the llms.txt feature of the plugin that wrote it. This plugin does not change files it didn't make.", 'performant-llms-txt' );
 			case 'other':
 				return __( 'Another plugin, a cache or the server answers this address first. If another plugin makes an llms.txt, use one of the two: switch that feature off there, or switch this one off.', 'performant-llms-txt' );
