@@ -409,6 +409,9 @@ final class Rest {
 		if ( is_wp_error( $saved ) ) {
 			return $saved;
 		}
+		if ( Store::full_on() ) {
+			LiveCheck::mark_unchecked( 'full' );
+		}
 		if ( 'off' === $mode ) {
 			Store::delete_full();
 			Jobs::sync_refresh();
@@ -442,6 +445,7 @@ final class Rest {
 			return $saved;
 		}
 		update_option( Store::FULL_ON, '1', true );
+		LiveCheck::mark_unchecked( 'full' );
 		Store::hold_full();
 		$build = Jobs::request_build();
 		Jobs::sync_refresh();

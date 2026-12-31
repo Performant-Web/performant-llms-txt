@@ -170,7 +170,7 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'running', $data['build'] );
 		$this->assertArrayHasKey( 'progress', $data['build'] );
 		$this->assertSame( Status::header(), $data['header'] );
-		$this->assertSame( array( 'llms', 'md', 'robots' ), array_keys( $data['live'] ) );
+		$this->assertSame( array( 'llms', 'md', 'robots', 'full' ), array_keys( $data['live'] ) );
 	}
 
 	public function test_check_runs_the_live_check_and_returns_the_states() {
@@ -522,6 +522,21 @@ class RestTest extends WP_UnitTestCase {
 		$bad = $this->call( 'POST', '/full', array( 'mode' => 'bad' ) );
 		$this->assertSame( 400, $bad->get_status() );
 		$this->assertSame( 'perfllms_invalid', $bad->as_error()->get_error_code() );
+	}
+
+	public function test_full_switch_changes_mark_its_live_state_unchecked_and_check_returns_four_keys() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->set_permalink_structure( '/%postname%/' );
+		Store::replace_full( array( 'body' => "# A\n" ) );
+		$live = array( 'full' => array( 'state' => 'live', 'detail' => '', 'time' => 1 ) ); // phpcs:ignore
+		foreach ( array( 'on', 'off' ) as $mode ) {
+			State::update( array( 'live' => $live ) );
+			$this->call( 'POST', '/full', array( 'mode' => $mode ) );
+			$this->assertSame( 'unchecked', LiveCheck::stored( 'full' )['state'], $mode );
+		}
+		$check = $this->call( 'POST', '/check' );
+		$this->assertSame( 200, $check->get_status() );
+		$this->assertSame( array( 'llms', 'md', 'robots', 'full' ), array_keys( $check->get_data()['live'] ) );
 	}
 
 	public function test_full_on_needs_a_text_and_permalinks_then_holds_it() {
