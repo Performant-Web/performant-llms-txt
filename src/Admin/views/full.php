@@ -36,6 +36,17 @@ $perfllms_locked = ! empty( $view['build']['running'] );
 	<?php if ( ! empty( $view['full']['in_way'] ) ) : ?>
 	<p class="notice notice-warning inline"><?php esc_html_e( 'A file named llms-full.txt is in the site folder, so the web server answers with it. This plugin does not change files it didn\'t make.', 'performant-llms-txt' ); ?></p>
 	<?php endif; ?>
+	<?php if ( ! empty( $view['full']['live'] ) ) : ?>
+	<p data-perfllms-live="full">
+		<?php
+		/* translators: %s: the llms-full.txt live state as shown, e.g. Live. */
+		echo esc_html( sprintf( __( 'Live state: %s', 'performant-llms-txt' ), (string) $view['full']['live']['label'] ) );
+		if ( '' !== (string) $view['full']['live']['fix'] ) {
+			echo ' ', esc_html( (string) $view['full']['live']['fix'] );
+		}
+		?>
+	</p>
+	<?php endif; ?>
 	<p>
 		<label>
 			<input type="checkbox" data-perfllms-route="full" data-perfllms-method="POST" data-perfllms-field="mode" <?php checked( ! empty( $view['full']['on'] ) ); ?> <?php disabled( $perfllms_locked ); ?>>

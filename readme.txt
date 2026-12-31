@@ -36,6 +36,7 @@ A WooCommerce product whose catalog visibility is "Hidden" (hidden from the shop
 * New: the llms.txt tab has an Extra sections editor: up to 5 hand-written sections of 50 links, also to other sites. They become public in llms.txt; the plugin never visits the addresses.
 * New: the llms.txt tab can build a preview of llms-full.txt, the text of the listed pages in one file, up to 1 MB. Nothing is published yet; the preview is shown in a read-only box.
 * New: the llms.txt tab has a switch to publish llms-full.txt at your home address. It becomes public, with the text of every listed page, and stays current when llms.txt is off.
+* New: the status line, the llms-full.txt box, `wp performant-llms status` and the diagnostics show whether llms-full.txt really answers, like llms.txt.
 * New: the live check also asks for llms-full.txt when it is on (a fourth request to your own site), and remembers the answer.
 * New: a category, tag or other term that Yoast SEO, Rank Math, SEOPress or All in One SEO marks noindex (on the term or for its whole taxonomy) is left out of the Archives section.
 * New: the llms.txt tab has an Archives part: tick taxonomies (category by default) to list their terms, and the posts page, in one Archives section. They become public in llms.txt.

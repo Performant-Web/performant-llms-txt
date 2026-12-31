@@ -45,6 +45,7 @@ final class Fields {
 			'llms.txt'        => self::on_off( '1' === (string) get_option( 'perfllms_llms_on' ) ),
 			'Markdown copies' => self::on_off( '1' === (string) get_option( 'perfllms_md_on' ) ),
 			'AI bot rules'    => self::on_off( (bool) $blocked ),
+			'llms-full.txt'   => self::on_off( Store::full_on() ),
 		);
 		foreach ( $states as $feature => $one ) {
 			$time = $one['time'];

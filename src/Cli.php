@@ -19,7 +19,7 @@ final class Cli {
 	private const WAITS = 60;
 
 	/**
-	 * The three features' state, as the screen shows it.
+	 * The four features' state, as the screen shows it.
 	 *
 	 * ## OPTIONS
 	 *
@@ -171,7 +171,7 @@ final class Cli {
 	}
 
 	/**
-	 * The `status` rows: llms, markdown, robots.
+	 * The `status` rows: llms, markdown, robots, full.
 	 *
 	 * @return array<int,array<string,string>>
 	 */
@@ -180,12 +180,10 @@ final class Cli {
 			'llms'   => 'llms',
 			'md'     => 'markdown',
 			'robots' => 'robots',
+			'full'   => 'full',
 		);
 		$rows  = array();
 		foreach ( LiveCheck::states() as $key => $state ) {
-			if ( 'full' === $key ) {
-				continue; // The llms-full.txt row comes with its own issue.
-			}
 			$rows[] = array(
 				'feature' => $names[ $key ] ?? $key,
 				'on'      => 'off' === $state['state'] ? 'no' : 'yes',

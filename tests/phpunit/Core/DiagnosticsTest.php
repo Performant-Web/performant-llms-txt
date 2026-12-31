@@ -30,6 +30,15 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_the_block_has_the_full_switch_and_live_state_without_an_address() {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'perfllms_full_on', '1' );
+		$text = \Performant\LlmsTxt\Status\Fields::diagnostics_text();
+		$this->assertStringContainsString( "\nllms-full.txt: on", "\n" . $text );
+		$this->assertMatchesRegularExpression( '/^Live full: unchecked, never$/m', $text );
+		$this->assertStringNotContainsString( '/llms-full.txt', $text );
+	}
+
 	public function test_the_home_line_is_scheme_and_host_only() {
 		$parts = wp_parse_url( home_url() );
 		$want  = $parts['scheme'] . '://' . $parts['host'] . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' );
