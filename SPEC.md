@@ -119,7 +119,7 @@ On top of STANDARDS §1. Checked against §4: rule 4 changes a default the close
 | What is listed: post types, a left-out list, noindex from Yoast SEO and Rank Math, a filter | yes |
 | Markdown copy of every listed post at its address ending in `.md` | yes |
 | AI bot rules in robots.txt: one tick per bot, 17 bots in three groups, each with what it changes | yes |
-| Live check: are the three files really answering, and if not, what is in the way | yes |
+| Live check: are the published files really answering, and if not, what is in the way | yes |
 | Reads: which listed AI bots read `llms.txt` and which copies, for the last 30 days | yes |
 | WP-CLI, Copy diagnostics, Site Health info, multisite (each site on its own) | yes |
 
@@ -363,11 +363,11 @@ A crawler that finds its own name obeys that group in place of the `*` group, an
 - [ ] Given another plugin's `robots_txt` filter added `Disallow: /private/` for `*`, then that line is still in the answer, unchanged.
 - [ ] Given every row of the table, then the tab shows its sentence and a link to the operator's page, and the four "user" rows that carry an exception show it.
 
-**F6 The live check.** Code: `LiveCheck`. It answers "is what I switched on really reachable?" by asking the site itself. Started only by: the button "Check live files" (beside the status header, on every tab); the screen's script, once, after a switch or the bot ticks were saved (the owner's own action; after `llms.txt` is switched on it waits for the build to end, since a held file does not answer); `wp performant-llms check`. Never by activation, a page load or a scheduled job. Each run makes at most four GET requests, one per feature that is on, in the order `llms.txt`, a copy, robots.txt, `llms-full.txt`, through CORE C7 (purpose `live_check`, 5-second timeout, C7's retries set to 0, redirects not followed, no cookies, user agent `PerformantLlmsTxt/<version>`). C7 writes one event-log entry per request (host, status, milliseconds). The addresses: `<home URL>/llms.txt`; the copy address of the most recently modified listed post; `<scheme>://<host>/robots.txt` at the root of the home URL's host; `<home URL>/llms-full.txt`, made only when `full` is `on`, with the same states as `llms.txt` (`live`, `blocked`, `file`, `plain`, and the others of its table) and the expected header value `full`. A feature in the state `plain` or `empty` gets no request.
+**F6 The live check.** Code: `LiveCheck`. It answers "is what I switched on really reachable?" by asking the site itself. Started only by: the button "Check live files" (beside the status header, on every tab); the screen's script, once, after a switch or the bot ticks were saved (the owner's own action; after `llms.txt` is switched on it waits for the build to end, since a held file does not answer); `wp performant-llms check`. Never by activation, a page load or a scheduled job. Each run makes at most four GET requests, one per feature that is on, in the order `llms.txt`, a copy, robots.txt, `llms-full.txt`, through CORE C7 (purpose `live_check`, 5-second timeout, C7's retries set to 0, redirects not followed, no cookies, user agent `PerformantLlmsTxt/<version>`). C7 writes one event-log entry per request (host, status, milliseconds). The addresses: `<home URL>/llms.txt`; the copy address of the most recently modified listed post; `<scheme>://<host>/robots.txt` at the root of the home URL's host; `<home URL>/llms-full.txt`, made only when `full` is `on`, with the same states as `llms.txt` (lines 1, 2 and 4 to 9 of the first table; `off` there means `full` is not `on`) and the expected header value `full`. A feature in the state `plain` or `empty` gets no request.
 
 Each feature has one state. `off`, `plain` and `empty` are worked out whenever the screen, `GET /status` or a CLI command needs them and are never stored. The others are stored in `perfllms_state` under `live`, with a detail and the time. Switching a feature on or off, or saving the bot ticks, sets that feature's stored state to `unchecked`. For each table, the first matching line applies.
 
-`llms.txt` and the copies (the header value expected is `llms` for the file and `md` for a copy):
+`llms.txt`, the copies and `llms-full.txt` (the header value expected is `llms` for the file, `md` for a copy and `full` for `llms-full.txt`):
 
 | # | State | Shown as | When | Detail | Fix shown |
 | --- | --- | --- | --- | --- | --- |
@@ -377,7 +377,7 @@ Each feature has one state. `off`, `plain` and `empty` are worked out whenever t
 | 4 | `unchecked` | Not checked | no check since the last change | — | Check live files |
 | 5 | `failed` | Could not check | the request failed (timeout, DNS, TLS, connection refused) or answered 401 or 407 | the error or the code | "This site could not reach itself: <error>. See Site Health → Status → loopback requests." For 401: "The host asks for a password before WordPress loads." |
 | 6 | `live` | Live | status 200 and the header `X-Performant-Llms` has the expected value | — | — |
-| 7 | `file` | A file is in the way | `llms.txt` only: a file named `llms.txt` exists in the site folder | the file's path and date | "The web server answers with that file and never asks WordPress. Delete or rename it, or switch off the llms.txt feature of the plugin that wrote it. This plugin does not change files it didn't make." |
+| 7 | `file` | A file is in the way | `llms.txt` and `llms-full.txt` only: a file of that name exists in the site folder | the file's path and date | "The web server answers with that file and never asks WordPress. Delete or rename it, or switch off the llms.txt feature of the plugin that wrote it. This plugin does not change files it didn't make." |
 | 8 | `other` | Something else is answering | status 200 without the header | — | "Another plugin, a cache or the server answers this address first. If another plugin makes an llms.txt, use one of the two: switch that feature off there, or switch this one off." |
 | 9 | `not_found` | Not reachable | any other status | the code | "The request did not reach WordPress, or was refused. Check the rules of your security and caching plugins for .txt and .md addresses, then your host's." |
 
@@ -426,7 +426,7 @@ Under the tables, always: "A bot is recognised by the name it sends, which anyon
 | red | the reads table could not be created | "The plugin's table could not be created: <database error>. Reads are not counted; everything else works." | creation succeeds (tried again on each visit to the screen) |
 | red | permalinks are Plain while `llms.txt` or copies are on | "Permalinks are set to Plain, so WordPress never receives requests for llms.txt or .md addresses." + the `plain` fix | the structure changes (read live) |
 | amber | the last build failed | "The last rebuild failed: <error>. The earlier file is still in place."; when the file is held: "The last rebuild failed: <error>. llms.txt is not answering until a rebuild succeeds." | a build finishes |
-| amber | a feature that is on has the state `file`, `other`, `not_found`, `failed`, `missing` or `not_root` (the first such feature, in the order `llms.txt`, copies, bot rules) | "<llms.txt / Markdown copies / The AI bot rules> is not live: <state as shown>." + that state's fix | a check stores `live`, or the feature is switched off |
+| amber | a feature that is on has the state `file`, `other`, `not_found`, `failed`, `missing` or `not_root` (the first such feature, in the order `llms.txt`, copies, bot rules, `llms-full.txt`) | "<llms.txt / Markdown copies / The AI bot rules / llms-full.txt> is not live: <state as shown>." + that state's fix | a check stores `live`, or the feature is switched off |
 | amber | the link cap was reached (F2) | "llms.txt is at its limit of <cap> links, so some pages may not be listed." + fix (F2) | a build ends without reaching the cap |
 | amber | `llms.txt` is on and the file has no entry | "llms.txt lists no page." + "Choose post types on this tab, or publish a page." | a build lists at least one |
 | amber | copies are on and their state is `empty` | "Markdown copies are on, but no page is listed." + the `empty` fix | a post is listed (read live) |
@@ -443,7 +443,7 @@ Each state's fix ends with a "Learn more" link from the single map `Status::GUID
 - **Foot of the screen, every tab:** "Keep data when the plugin is deleted" (off), and Copy diagnostics (CORE C8), also in Site Health → Info: which features are on, each live state with its time, the file's entries, build date and whether the cap was reached, the chosen post types, the number of left-out pages, the ticked bots' keys, the number of read rows, whether permalinks are Plain, which SEO plugin was detected, and whether a file named `llms.txt` or `robots.txt` exists in the site folder. No address beyond the home URL's scheme and host, and no page titles.
 
 WP-CLI (a person at the shell counts as the owner for Must never 4 and 5):
-- `wp performant-llms status [--format=table|json]`: one row per feature; columns `feature` (`llms`, `markdown`, `robots`), `on`, `state`, `detail`, `checked`.
+- `wp performant-llms status [--format=table|json]`: one row per feature; columns `feature` (`llms`, `markdown`, `robots`, `full`), `on`, `state`, `detail`, `checked`. The `full` row is always written: `on` is `no` and state `off` when `full` is not `on`.
 - `wp performant-llms build`: runs a build to its end in the CLI process, with a progress bar, and prints the number of entries.
 - `wp performant-llms check`: runs the live check and prints the `status` table.
 - `wp performant-llms explain <address or ID>`: prints the F1 reason for that page.
@@ -584,7 +584,7 @@ No transient, post meta, user meta or file is created.
 | `POST /bots` (`blocked`) | stores the ticked keys; sets the robots.txt live state to `unchecked` | 400 `perfllms_unknown_bot` |
 | `POST /left-out` (`page`: an address or a post ID) | adds that post to the list; starts a build when a file exists | 400 `perfllms_not_found`; 409 `perfllms_left_out_full` |
 | `DELETE /left-out/<id>` | puts the post back; starts a build when a file exists | 404 `perfllms_not_left_out` |
-| `POST /check` | runs the live check in this request (15 seconds at most) and returns the three states | — |
+| `POST /check` | runs the live check in this request (15 seconds at most) and returns the four states | — |
 | `POST /settings` (`keep_data`) | the Keep data box | — |
 
 "Starts a build" during a running build means: flags the file out of date instead, so that one more build follows the running one when it finishes (F2).
@@ -635,7 +635,7 @@ No transient, post meta, user meta or file is created.
 | Saving a post | at most 2 queries of ours (read the run state; write it when the file was not already flagged), no HTTP request, nothing scheduled (PR gate); deleting a post for good: at most 4 | a test on the save request |
 | Build batch | 200 posts or 20 seconds, whichever comes first | job runner test |
 | A refresh run with nothing to do | 1 query of ours | job runner test |
-| The live check | at most 3 requests to the site itself, 5-second timeout each | lab test |
+| The live check | at most 4 requests to the site itself (one per published file), 5-second timeout each | lab test |
 | Our screen, any tab | 8 queries of ours or fewer on the product fixture `tests/fixtures/reads` (10,500 read rows, 1,000 left-out pages, a 2,000-entry file); under 300 ms server time (nightly) | the fixture seeds the table and options directly |
 | Admin script | 10 KB gzipped or less, loaded on our screen only | build check |
 | Autoloaded options | the four autoloaded values together under 100 bytes, counted as value lengths | autoload test (STANDARDS §4.3) |
