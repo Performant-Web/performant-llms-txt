@@ -189,6 +189,42 @@ class LlmsTabTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'llms-full.txt is off. A preview shows what would be public. Nothing is published until you switch it on.', $this->render() );
 	}
 
+	public function test_full_box_shows_the_live_state_and_fix_when_on() {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'perfllms_full_on', '1' );
+		Store::replace_full(
+			array(
+				'body'  => "# A\n",
+				'pages' => 1,
+			)
+		);
+		\Performant\LlmsTxt\Core\State::update(
+			array(
+				'live' => array(
+					'full' => array(
+						'state'  => 'file',
+						'detail' => 'x',
+						'time'   => 1700000000,
+					),
+				),
+			)
+		);
+		$html = $this->render();
+		$this->assertStringContainsString( 'Live state: A file is in the way', $html );
+		$this->assertStringContainsString( esc_html( \Performant\LlmsTxt\LiveCheck::fix( 'full', 'file', 'x' ) ), $html );
+	}
+
+	public function test_full_box_shows_no_live_state_in_preview() {
+		update_option( 'perfllms_full_on', '0' );
+		Store::replace_full(
+			array(
+				'body'  => "# A\n",
+				'pages' => 1,
+			)
+		);
+		$this->assertStringNotContainsString( 'Live state', $this->render() );
+	}
+
 	public function test_a_one_megabyte_full_text_stays_in_the_query_budget() {
 		global $wpdb;
 		if ( ! defined( 'SAVEQUERIES' ) ) {

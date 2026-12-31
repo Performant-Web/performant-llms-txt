@@ -68,6 +68,7 @@ final class Status {
 			'llms'   => $on ? LiveCheck::stored( 'llms' ) : self::off(),
 			'md'     => $md_on ? $states['md'] : self::off(),
 			'robots' => $bots ? $states['robots'] : self::off(),
+			'full'   => Store::full_on() ? $states['full'] : self::off(),
 		);
 		return self::live_line( $live, $record ) ?? self::quiet_line( $on, $md_on, $bots, $live, $record );
 	}
@@ -75,7 +76,7 @@ final class Status {
 	/**
 	 * The amber lines from not live to unchecked, in SPEC F8's order, or null when none applies.
 	 *
-	 * @param array<string,array<string,mixed>> $live   The llms, md and robots states ('' when off).
+	 * @param array<string,array<string,mixed>> $live   The llms, md, robots and full states ('' when off).
 	 * @param array<string,mixed>|null          $record The stored file.
 	 * @return array{colour:string,text:string,fix:string,guide:string,key:string}|null
 	 */
@@ -84,6 +85,7 @@ final class Status {
 			'llms'   => __( 'llms.txt', 'performant-llms-txt' ),
 			'md'     => __( 'Markdown copies', 'performant-llms-txt' ),
 			'robots' => __( 'The AI bot rules', 'performant-llms-txt' ),
+			'full'   => __( 'llms-full.txt', 'performant-llms-txt' ),
 		);
 		foreach ( $live as $feature => $one ) {
 			if ( in_array( $one['state'], array( 'file', 'other', 'not_found', 'failed', 'not_root', 'missing' ), true ) ) {
@@ -94,7 +96,7 @@ final class Status {
 				}
 				return self::line(
 					'amber',
-					/* translators: 1: the feature, llms.txt, Markdown copies or The AI bot rules, 2: the state as shown, e.g. Not reachable. */
+					/* translators: 1: the feature, llms.txt, Markdown copies, The AI bot rules or llms-full.txt, 2: the state as shown, e.g. Not reachable. */
 					sprintf( __( '%1$s is not live: %2$s.', 'performant-llms-txt' ), $names[ $feature ], LiveCheck::label( $one['state'] ) ),
 					$fix,
 					'not_live'
@@ -178,7 +180,8 @@ final class Status {
 		if ( null !== $full && ! empty( $full['full_held'] ) ) {
 			$full = null;
 		}
-		if ( ( $on || $md_on || $bots || null !== $full ) && $llms_live && $md_live && $bots_live ) {
+		$full_live = null === $full || 'live' === $live['full']['state'];
+		if ( ( $on || $md_on || $bots || null !== $full ) && $llms_live && $md_live && $bots_live && $full_live ) {
 			$sentences = array();
 			if ( $on ) {
 				$total       = (int) ( $record['total'] ?? 0 );

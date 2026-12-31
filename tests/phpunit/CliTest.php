@@ -43,7 +43,7 @@ class CliTest extends WP_UnitTestCase {
 
 	public function test_status_rows_on_a_fresh_site() {
 		$rows = Cli::status_rows();
-		$this->assertSame( array( 'llms', 'markdown', 'robots' ), array_column( $rows, 'feature' ) );
+		$this->assertSame( array( 'llms', 'markdown', 'robots', 'full' ), array_column( $rows, 'feature' ) );
 		foreach ( $rows as $row ) {
 			$this->assertSame( array( 'feature', 'on', 'state', 'detail', 'checked' ), array_keys( $row ) );
 			$this->assertSame( 'no', $row['on'] );
@@ -62,6 +62,29 @@ class CliTest extends WP_UnitTestCase {
 		foreach ( array( 'plain', 'unchecked', 'file', 'other', 'not_found', 'failed', 'missing', 'not_root' ) as $state ) {
 			$this->assertSame( 1, Cli::check_exit( array( $row( 'yes', 'live' ), $row( 'yes', $state ) ) ), $state );
 		}
+	}
+
+	public function test_check_exit_follows_the_full_row() {
+		$rows = static fn( string $full_on, string $full_state ) => array(
+			array(
+				'on'    => 'yes',
+				'state' => 'live',
+			),
+			array(
+				'on'    => $full_on,
+				'state' => $full_state,
+			),
+		);
+		$this->assertSame( 1, Cli::check_exit( $rows( 'yes', 'not_found' ) ) );
+		$this->assertSame( 0, Cli::check_exit( $rows( 'no', 'off' ) ) );
+	}
+
+	public function test_status_json_row_for_full_when_on() {
+		update_option( 'perfllms_full_on', '1' );
+		$row = Cli::status_rows()[3];
+		$this->assertSame( 'full', $row['feature'] );
+		$this->assertSame( 'yes', $row['on'] );
+		$this->assertSame( 'unchecked', $row['state'] );
 	}
 
 	public function test_explain_result() {

@@ -428,9 +428,78 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertSame( 'full_plain', $line['key'] );
 	}
 
+	private function full_as( string $state ): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'perfllms_full_on', '1' );
+		Store::replace_full(
+			array(
+				'body'  => "# A\n",
+				'pages' => 3,
+			)
+		);
+		$live         = (array) State::value( 'live', array() );
+		$live['full'] = array(
+			'state'  => $state,
+			'detail' => '',
+			'time'   => 1700000000,
+		);
+		State::update( array( 'live' => $live ) );
+	}
+
+	public function test_full_not_live_is_amber_with_its_fix() {
+		$this->live_as( 'live' );
+		$this->full_as( 'other' );
+		$line = Status::header();
+		$this->assertSame( 'amber', $line['colour'] );
+		$this->assertSame( 'llms-full.txt is not live: ' . LiveCheck::label( 'other' ) . '.', $line['text'] );
+		$this->assertSame( LiveCheck::fix( 'full', 'other', '' ), $line['fix'] );
+		$this->assertNotSame( '', $line['fix'] );
+	}
+
+	public function test_llms_not_live_wins_over_full_not_live() {
+		$this->live_as( 'not_found' );
+		$this->full_as( 'other' );
+		$this->assertStringStartsWith( 'llms.txt is not live', Status::header()['text'] );
+	}
+
+	public function test_everything_live_including_full_is_green_with_both_sentences() {
+		$this->live_as( 'live' );
+		$this->full_as( 'live' );
+		$line = Status::header();
+		$this->assertSame( 'green', $line['colour'] );
+		$this->assertStringContainsString( 'llms.txt is live with 3 pages', $line['text'] );
+		$this->assertStringContainsString( 'llms-full.txt is published with 3 pages', $line['text'] );
+	}
+
+	public function test_full_on_and_unchecked_is_the_unchecked_line() {
+		$this->live_as( 'live' );
+		$this->full_as( 'unchecked' );
+		$line = Status::header();
+		$this->assertSame( 'amber', $line['colour'] );
+		$this->assertSame( 'Not checked since the last change.', $line['text'] );
+	}
+
+	public function test_diagnostics_have_the_full_switch_and_its_live_state() {
+		$this->full_as( 'live' );
+		$d = Status\Fields::diagnostics();
+		$this->assertSame( 'on', $d['llms-full.txt'] );
+		$this->assertSame( 'live, 2023-11-14T22:13:20Z', $d['Live full'] );
+	}
+
 	public function test_full_on_and_built_is_a_green_sentence() {
 		$this->set_permalink_structure( '/%postname%/' );
 		update_option( 'perfllms_full_on', '1' );
+		State::update(
+			array(
+				'live' => array(
+					'full' => array(
+						'state'  => 'live',
+						'detail' => '',
+						'time'   => 1700000000,
+					),
+				),
+			)
+		);
 		Store::replace_full(
 			array(
 				'body'  => "# A\n",
