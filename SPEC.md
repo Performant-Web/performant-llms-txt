@@ -163,7 +163,7 @@ Each flow says where its code lives (namespace `Performant\LlmsTxt`, under `src/
 - *A listed bot* is one entry of the bundled list in F5. *A read* is one answered GET request (status 200 or 304) for the file or a copy, sent by a listed bot.
 - *The home path* is the path part of `home_url( '/' )`: `/` for most sites, `/blog/` for a site in a folder. *The site folder* is the folder `get_home_path()` returns (loaded from `wp-admin/includes/file.php` where needed).
 - *The refresh* is the recurring background job of F2. *The status header* is the coloured line above the tabs (F8).
-- The three *features* are `llms.txt`, Markdown copies and the AI bot rules. The first two are *on* when their switch is on; the bot rules are on when at least one bot is ticked.
+- The four *features* are `llms.txt`, Markdown copies, the AI bot rules and `llms-full.txt` (F12). `llms.txt`, the copies and `llms-full.txt` are *on* when their switch is on (`llms-full.txt`: `perfllms_full_on` is `1`, not `preview`); the bot rules are on when at least one bot is ticked.
 
 **F1 What is listed.** Code: `Listed`, `SeoPlugins`. Settings live in the one option `perfllms_settings` (§9): `types` (post type names; default `page` and `post`; the choices are every public post type except `attachment`), `left_out` (post IDs, 1,000 at most). The llms.txt tab has a tick list of post types and a "Left out pages" box: a field that takes a page's address or its ID, with "Leave out", and the list of left-out pages, each with "Put back". The list applies to `llms.txt` and to the copies. A post is tested in this order, and the first failing line is its reason:
 
@@ -395,7 +395,7 @@ robots.txt:
 
 Pasting the block by hand into a file makes the next check `live` (line 4 comes before 5 to 7). The llms.txt tab also shows the `file` fix, without any request, whenever a file named `llms.txt` exists in the site folder, so the owner sees it before switching on. Out of scope: checking from outside the site; checking more than one copy; scheduled checks.
 - [ ] Given `llms.txt` on and the lab answers 200 with `X-Performant-Llms: llms`, when the check runs, then exactly one request was made, to `<home URL>/llms.txt`, and the state is `live`.
-- [ ] Given all three features on and at least one listed post, then exactly three requests are made, in the order above, and the event log has three entries. Given `full` is also `on`, a fourth request is made, to `<home URL>/llms-full.txt`, and the event log has four entries; with `full` `off` or `preview`, none is made for it.
+- [ ] Given `llms.txt`, Markdown copies and the bot rules on (`llms-full.txt` off) and at least one listed post, then exactly three requests are made, in the order above, and the event log has three entries. Given `full` is also `on`, a fourth request is made, to `<home URL>/llms-full.txt`, and the event log has four entries; with `full` `off` or `preview`, none is made for it.
 - [ ] Given the lab answers for each of lines 5 to 9 of the first table and 3 to 7 of the second, then the state, detail and fix are that line's.
 - [ ] Given copies on and no listed post, when the check runs, then no request is made for a copy, the copies' state is `empty`, the status header is amber: "Markdown copies are on, but no page is listed.", and `wp performant-llms check` does not exit 1 because of it.
 - [ ] Given a file `llms.txt` in the lab's site folder and a 200 answer without the header, then the state is `file`, not `other`, and the file on disk is unchanged.
