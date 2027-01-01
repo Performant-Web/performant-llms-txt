@@ -398,14 +398,13 @@ class LiveCheckTest extends WP_UnitTestCase {
 		$this->assertCount( 4, Events::recent() );
 	}
 
-	public function test_full_off_or_preview_and_plain_make_no_full_request() {
-		foreach ( array( '0' ) as $value ) {
-			update_option( 'perfllms_full_on', $value );
-			$seen = array();
-			$this->run_with( 'live', $seen );
-			$this->assertCount( 1, $seen );
-			$this->assertSame( 'off', LiveCheck::states()['full']['state'] );
-		}
+	public function test_full_not_published_and_plain_make_no_full_request() {
+		// Off and preview share the stored value '0' (SPEC §9), so one run covers both.
+		update_option( 'perfllms_full_on', '0' );
+		$seen = array();
+		$this->run_with( 'live', $seen );
+		$this->assertCount( 1, $seen );
+		$this->assertSame( 'off', LiveCheck::states()['full']['state'] );
 		$this->set_permalink_structure( '' );
 		$seen = array();
 		$this->assertSame( 'plain', $this->run_full( self::reply( 200 ), $seen )['state'] );
