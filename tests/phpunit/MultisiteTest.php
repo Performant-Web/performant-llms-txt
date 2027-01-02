@@ -136,6 +136,18 @@ class MultisiteTest extends WP_UnitTestCase {
 				Store::replace( Builder::build() );
 				$body   = Store::get()['body'];
 				$answer = Router::answer_for( 'GET', '/shop/llms.txt', array() );
+				// Null for plain permalinks, another path, or a missing or held file: say which one was true here.
+				$this->assertNotNull(
+					$answer,
+					sprintf(
+						'No answer on site %d: permalink_structure=%s, home=%s, llms_on=%s, stored file=%s.',
+						get_current_blog_id(),
+						wp_json_encode( get_option( 'permalink_structure' ) ),
+						home_url( '/' ),
+						wp_json_encode( get_option( 'perfllms_llms_on' ) ),
+						null === Store::get() ? 'none' : ( empty( Store::get()['held'] ) ? 'kept' : 'held' )
+					)
+				);
 				$this->assertSame( 200, $answer['status'] );
 				$this->assertSame( $body, $answer['body'] );
 				$this->assertNull( Router::answer_for( 'GET', '/blog/llms.txt', array() ) );
