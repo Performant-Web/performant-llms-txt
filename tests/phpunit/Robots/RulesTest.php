@@ -32,8 +32,23 @@ class RulesTest extends WP_UnitTestCase {
 	 * What WordPress's do_robots() prints, with every robots_txt filter applied.
 	 */
 	private function robots(): string {
+		// do_robots() sets a header. PHPUnit has printed by now, and WordPress 6.8 doesn't check headers_sent(); a
+		// warning about that one header is not what these tests are about, any other warning still fails the test.
+		$previous = set_error_handler( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler
+			static function ( $level, $message, $file, $line ) use ( &$previous ) {
+				if ( false !== strpos( $message, 'headers already sent' ) ) {
+					return true;
+				}
+				return is_callable( $previous ) ? (bool) $previous( $level, $message, $file, $line ) : false;
+			},
+			E_WARNING
+		);
 		ob_start();
-		do_robots();
+		try {
+			do_robots();
+		} finally {
+			restore_error_handler();
+		}
 		return (string) ob_get_clean();
 	}
 
