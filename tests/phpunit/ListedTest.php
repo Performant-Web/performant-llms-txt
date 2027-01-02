@@ -34,6 +34,8 @@ class ListedTest extends WP_UnitTestCase {
 		parent::set_up();
 		delete_option( 'perfllms_settings' );
 		delete_option( 'page_for_posts' );
+		// Plain links (?p=ID): an earlier test's pretty permalinks must not decide what find() can resolve.
+		$this->set_permalink_structure( '' );
 		$this->http = 0;
 		add_filter(
 			'pre_http_request',
@@ -249,14 +251,18 @@ class ListedTest extends WP_UnitTestCase {
 
 	public function test_database_error_throws() {
 		$this->make();
+		global $wpdb;
 		$break = function ( $sql ) {
 			return false !== strpos( $sql, 'ORDER BY post_modified_gmt' ) ? 'SELECT nope FROM nowhere' : $sql;
 		};
 		add_filter( 'query', $break );
+		// The broken query is on purpose; WordPress 6.8 would print its error as HTML, which makes the test risky.
+		$was = $wpdb->suppress_errors( true );
 		$this->expectException( \RuntimeException::class );
 		try {
 			Listed::batch( 'post', 1 );
 		} finally {
+			$wpdb->suppress_errors( $was );
 			remove_filter( 'query', $break );
 		}
 	}
