@@ -164,16 +164,16 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertNotSame( '', $claude['last_read'] );
 
 		$stream = fopen( 'php://memory', 'w+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		fputcsv( $stream, $keys );
+		fputcsv( $stream, $keys, ',', '"', '' );
 		foreach ( $rows as $row ) {
-			fputcsv( $stream, $row );
+			fputcsv( $stream, $row, ',', '"', '' );
 		}
 		rewind( $stream );
 		$lines = array();
-		$line  = fgetcsv( $stream );
+		$line  = fgetcsv( $stream, 0, ',', '"', '' );
 		while ( false !== $line ) {
 			$lines[] = $line;
-			$line    = fgetcsv( $stream );
+			$line    = fgetcsv( $stream, 0, ',', '"', '' );
 		}
 		$this->assertCount( 16, $lines );
 		$this->assertSame( $keys, $lines[0] );
